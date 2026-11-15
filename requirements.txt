@@ -43,6 +43,8 @@ pandas>=2.0.0,<3.0.0  # CSV handling and data manipulation
 # Machine learning
 scikit-learn>=1.3.0,<2.0.0  # Core ML algorithms
 hdbscan>=0.8.33,<1.0.0  # HDBSCAN clustering algorithm
+keras>=3.8.0,<4.0.0  # 1D-CNN waveform classification (uses KERAS_BACKEND=torch)
+torch>=2.6.0  # Install CPU wheel on headless servers via --extra-index-url https://download.pytorch.org/whl/cpu
 
 # UI assets (FontAwesome loaded via CDN)
 

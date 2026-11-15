@@ -13,6 +13,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from battycoda_app.models.classification import ClassifierTrainingJob
 from battycoda_app.models.organization import Call, Species
 
+from .cnn_params import get_cnn_template_context, parse_cnn_training_parameters
+
 
 def _get_training_data_base():
     """Get the base path for training data folders."""
@@ -268,6 +270,8 @@ def training_folder_details_view(request, folder_name):
             "available_species": available_species,
             "selected_species_id": selected_species_id,
             "validation_results": validation_results,
+            "training_source_type": "folder",
+            **get_cnn_template_context(request.user),
         },
     )
 
@@ -312,7 +316,19 @@ def create_training_job_view(request, folder_name):
     for warning in warnings:
         messages.warning(request, warning)
 
-    parameters = {"algorithm_type": algorithm_type, "training_data_folder": folder_path}
+    if algorithm_type.lower() == "cnn":
+        cnn_params, cnn_err = parse_cnn_training_parameters(
+            request,
+            request.user,
+            default_split_mode="stratified_random",
+            allow_batch_selection=False,
+        )
+        if cnn_err:
+            messages.error(request, cnn_err)
+            return redirect("battycoda_app:training_folder_details", folder_name=folder_name)
+        parameters = {**cnn_params, "training_data_folder": folder_path, "species_id": species.id}
+    else:
+        parameters = {"algorithm_type": algorithm_type, "training_data_folder": folder_path}
 
     try:
         job = ClassifierTrainingJob.objects.create(

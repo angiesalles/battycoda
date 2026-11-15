@@ -5,11 +5,14 @@ This module provides views for creating new classifier training jobs from task b
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
 from battycoda_app.models.classification import Classifier, ClassifierTrainingJob
 from battycoda_app.models.organization import Species
 from battycoda_app.models.task import Task, TaskBatch
+
+from .cnn_params import get_cnn_template_context, parse_cnn_training_parameters
 
 
 @login_required
@@ -48,13 +51,26 @@ def create_classifier_training_job_view(request, batch_id=None):
             return redirect("battycoda_app:task_batch_list")
 
         # Check if the batch has enough labeled tasks
-        labeled_task_count = task_batch.tasks.filter(is_done=True, label__isnull=False).count()
+        labeled_task_count = task_batch.tasks.filter(is_done=True, label__isnull=False).exclude(label="").count()
         if labeled_task_count < 5:  # Arbitrary minimum for training
             messages.error(
                 request,
                 f"This batch only has {labeled_task_count} labeled tasks. At least 5 labeled tasks are required for training.",
             )
             return redirect("battycoda_app:task_batch_detail", batch_id=batch_id)
+
+        if algorithm_type.lower() == "cnn":
+            cnn_params, cnn_err = parse_cnn_training_parameters(
+                request,
+                request.user,
+                default_split_mode="recording_grouped",
+                allow_batch_selection=False,
+            )
+            if cnn_err:
+                messages.error(request, cnn_err)
+                return redirect("battycoda_app:create_classifier_training_job_for_batch", batch_id=batch_id)
+            parameters = cnn_params
+            response_format = "full_probability"
 
         # Create the training job
         try:
@@ -100,6 +116,8 @@ def create_classifier_training_job_view(request, batch_id=None):
             "task_batch": task_batch,
             "labeled_task_count": labeled_task_count,
             "response_format_choices": Classifier.RESPONSE_FORMAT_CHOICES,
+            "training_source_type": "batch",
+            **get_cnn_template_context(request.user),
         }
 
         return render(request, "classification/create_classifier.html", context)
@@ -170,14 +188,18 @@ def select_species_for_training_view(request):
     for species in species_list:
         # Count labeled tasks for this species that belong to accessible batches
         if profile.group:
-            labeled_count = Task.objects.filter(
-                species=species, is_done=True, label__isnull=False, group=profile.group
-            ).exclude(label="").count()
+            labeled_count = (
+                Task.objects.filter(species=species, is_done=True, label__isnull=False, group=profile.group)
+                .exclude(label="")
+                .count()
+            )
             total_count = Task.objects.filter(species=species, group=profile.group).count()
         else:
-            labeled_count = Task.objects.filter(
-                species=species, is_done=True, label__isnull=False, created_by=request.user
-            ).exclude(label="").count()
+            labeled_count = (
+                Task.objects.filter(species=species, is_done=True, label__isnull=False, created_by=request.user)
+                .exclude(label="")
+                .count()
+            )
             total_count = Task.objects.filter(species=species, created_by=request.user).count()
 
         if total_count == 0:
@@ -242,6 +264,38 @@ def create_classifier_from_species_view(request, species_id):
     # Count distinct batches contributing data
     batch_count = labeled_tasks.values("batch").distinct().count()
 
+    batch_filter = {"species": species}
+    if profile.group:
+        batch_filter["group"] = profile.group
+    else:
+        batch_filter["created_by"] = request.user
+
+    species_batches = list(
+        TaskBatch.objects.filter(**batch_filter)
+        .annotate(
+            labeled_count=Count(
+                "tasks",
+                filter=Q(tasks__is_done=True, tasks__label__isnull=False) & ~Q(tasks__label=""),
+            )
+        )
+        .filter(labeled_count__gt=0)
+        .select_related("project")
+        .order_by("-created_at")
+    )
+    allowed_batch_ids = {b.id for b in species_batches}
+
+    project_totals: dict[int, dict] = {}
+    for batch in species_batches:
+        if batch.project_id:
+            entry = project_totals.setdefault(
+                batch.project_id,
+                {"id": batch.project_id, "name": batch.project.name, "labeled_count": 0, "batch_count": 0},
+            )
+            entry["labeled_count"] += batch.labeled_count
+            entry["batch_count"] += 1
+    species_projects = sorted(project_totals.values(), key=lambda p: p["name"].lower())
+    allowed_project_ids = set(project_totals.keys())
+
     if request.method == "POST":
         name = request.POST.get("name")
         description = request.POST.get("description", "")
@@ -250,9 +304,24 @@ def create_classifier_from_species_view(request, species_id):
 
         if labeled_task_count < 5:
             messages.error(request, "At least 5 labeled tasks are required for training.")
-            return redirect("battycoda_app:select_species_for_training", species_id=species_id)
+            return redirect("battycoda_app:select_species_for_training")
 
-        parameters = {"algorithm_type": algorithm_type, "species_id": species_id}
+        if algorithm_type.lower() == "cnn":
+            cnn_params, cnn_err = parse_cnn_training_parameters(
+                request,
+                request.user,
+                default_split_mode="recording_grouped",
+                allow_batch_selection=True,
+                allowed_batch_ids=allowed_batch_ids,
+                allowed_project_ids=allowed_project_ids,
+            )
+            if cnn_err:
+                messages.error(request, cnn_err)
+                return redirect("battycoda_app:create_classifier_from_species", species_id=species_id)
+            parameters = {**cnn_params, "species_id": species_id}
+            response_format = "full_probability"
+        else:
+            parameters = {"algorithm_type": algorithm_type, "species_id": species_id}
 
         try:
             job = ClassifierTrainingJob.objects.create(
@@ -283,7 +352,11 @@ def create_classifier_from_species_view(request, species_id):
         "species": species,
         "labeled_task_count": labeled_task_count,
         "batch_count": batch_count,
+        "species_batches": species_batches,
+        "species_projects": species_projects,
         "response_format_choices": Classifier.RESPONSE_FORMAT_CHOICES,
+        "training_source_type": "species",
+        **get_cnn_template_context(request.user),
     }
 
     return render(request, "classification/create_classifier_from_species.html", context)

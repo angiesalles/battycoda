@@ -4,6 +4,8 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from battycoda_app.audio.task_modules.cnn import CNN_CLASSIFICATION_TASK
+
 from .organization import Call, Species
 from .user import Group
 
@@ -58,6 +60,16 @@ class Classifier(models.Model):
     # Model file path if this is a custom trained classifier
     model_file = models.CharField(
         max_length=512, blank=True, default="", help_text="Path to the model file for custom trained classifiers"
+    )
+
+    # Base classifier used when fine-tuning a pre-trained CNN
+    base_classifier = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        related_name="finetuned_classifiers",
+        null=True,
+        blank=True,
+        help_text="Base CNN classifier that was fine-tuned to create this classifier",
     )
 
     # Species this classifier is trained for
@@ -115,6 +127,39 @@ class Classifier(models.Model):
                         "The classifier is tied to the call types of its species."
                     }
                 )
+
+    @property
+    def is_cnn(self) -> bool:
+        """Return True if this classifier runs on the Python 1D-CNN backend."""
+        return self.celery_task == CNN_CLASSIFICATION_TASK or bool(
+            self.model_file and self.model_file.lower().endswith(".keras")
+        )
+
+    @property
+    def origin_label(self) -> str:
+        """Human-readable badge label describing how this classifier was created."""
+        if self.is_cnn:
+            if self.base_classifier_id:
+                return "Fine-Tuned CNN"
+            if self.model_file and "uploaded_cnn_" in self.model_file:
+                return "Uploaded CNN"
+            return "1D-CNN"
+        if self.source_task_batch_id or (self.model_file and "models/classifiers/" in self.model_file):
+            return "Custom Trained"
+        return "Built-in"
+
+    @property
+    def origin_badge_class(self) -> str:
+        """Bootstrap badge CSS class corresponding to origin_label."""
+        if self.is_cnn:
+            if self.base_classifier_id:
+                return "bg-info text-dark"
+            if self.model_file and "uploaded_cnn_" in self.model_file:
+                return "bg-warning text-dark"
+            return "bg-success"
+        if self.source_task_batch_id or (self.model_file and "models/classifiers/" in self.model_file):
+            return "bg-success"
+        return "bg-primary"
 
 
 class ClassificationRun(models.Model):
@@ -231,6 +276,13 @@ class ClassifierTrainingJob(models.Model):
 
     # Training parameters (can be extended as needed)
     parameters = models.JSONField(blank=True, null=True, help_text="JSON with training parameters")
+
+    # Evaluation metrics produced by training (accuracy, top-2, thresholds, confusion matrix, etc.)
+    metrics = models.JSONField(
+        blank=True,
+        null=True,
+        help_text="Evaluation metrics from training (accuracy, top-2, thresholds, confusion matrix)",
+    )
 
     # Status tracking - uses shared base choices
     STATUS_CHOICES = BASE_JOB_STATUS_CHOICES

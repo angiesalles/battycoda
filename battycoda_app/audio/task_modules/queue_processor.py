@@ -48,7 +48,11 @@ def process_classification_queue(self):
 
         try:
             # Choose the appropriate task based on classifier
-            if queued_run.classifier and queued_run.classifier.name == "Dummy Classifier":
+            if queued_run.classifier and queued_run.classifier.is_cnn:
+                from .cnn.predictor import run_cnn_classification
+
+                result = run_cnn_classification.delay(queued_run.id)
+            elif queued_run.classifier and queued_run.classifier.name == "Dummy Classifier":
                 # Use the dummy classifier task directly
                 from .classification.dummy_classifier import run_dummy_classifier
 

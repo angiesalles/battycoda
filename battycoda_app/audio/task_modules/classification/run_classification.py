@@ -50,6 +50,12 @@ def run_call_classification(self, classification_run_id):
                 )
                 return {"status": "error", "message": "No classifier specified and default classifier not found"}
 
+        # Route Python 1D-CNN classifiers before checking empty service_url
+        if classifier.is_cnn:
+            from ..cnn.predictor import run_cnn_classification
+
+            return run_cnn_classification(classification_run_id)
+
         # Check if this is the Dummy Classifier - route to dummy classifier logic
         if classifier.name == "Dummy Classifier" or not classifier.service_url:
             return run_dummy_classifier(self, classification_run_id)

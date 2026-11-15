@@ -9,6 +9,9 @@
         <a href="{% url 'battycoda_app:select_species_for_training' %}" class="btn btn-info">
             <i class="fas fa-dna me-1"></i> Train from Species
         </a>
+        <a href="{% url 'battycoda_app:upload_cnn_classifier' %}" class="btn btn-outline-primary">
+            <i class="fas fa-upload me-1"></i> Upload Pre-Trained CNN
+        </a>
     </div>
 </div>
 
@@ -124,11 +127,7 @@
                     <tr>
                         <td>{{ classifier.name }}</td>
                         <td>
-                            {% if classifier.source_task_batch %}
-                            <span class="badge bg-success">Custom Trained</span>
-                            {% else %}
-                            <span class="badge bg-primary">Built-in</span>
-                            {% endif %}
+                            <span class="badge {{ classifier.origin_badge_class }}">{{ classifier.origin_label }}</span>
                         </td>
                         <td data-utc-date="{{ classifier.created_at|date:'c' }}" data-date-format="date">{{ classifier.created_at|date:"M d, Y" }}</td>
                         <td>

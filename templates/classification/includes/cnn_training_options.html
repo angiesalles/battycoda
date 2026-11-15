@@ -1,0 +1,233 @@
+<input type="hidden" name="cnn_options_present" value="1">
+
+<div id="cnn-options-panel" class="card border-primary mb-4" hidden>
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-wave-square me-2"></i>1D-CNN Waveform Configuration</h5>
+        <span class="badge bg-light text-dark">Keras 3 + PyTorch CPU</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label for="cnn_mode" class="form-label fw-semibold">Training Mode</label>
+                <select class="form-select" id="cnn_mode" name="cnn_mode">
+                    <option value="scratch" selected>Train from scratch</option>
+                    <option value="finetune" {% if not cnn_classifiers %}disabled{% endif %}>
+                        Fine-tune pre-trained CNN{% if not cnn_classifiers %} (none available yet){% endif %}
+                    </option>
+                </select>
+                <div class="form-text text-muted">
+                    Start a fresh network or transfer-learn from an existing 1D-CNN classifier.
+                </div>
+            </div>
+
+            <div class="col-md-6" id="cnn-scratch-preset-group">
+                <label for="architecture" class="form-label fw-semibold">Architecture Preset</label>
+                <select class="form-select" id="architecture" name="architecture">
+                    <option value="cnn_2layer" selected>2-Layer CNN + GlobalMaxPool (Fast, Compact)</option>
+                    <option value="cnn_3layer_gru">3-Layer CNN + GRU (Temporal Sequence Modeling)</option>
+                </select>
+                <div class="form-text text-muted">
+                    2-Layer GlobalMaxPool works great for short calls; 3-Layer GRU captures syllable timing.
+                </div>
+            </div>
+
+            <div class="col-md-6" id="cnn-finetune-group" hidden>
+                <label for="base_classifier_id" class="form-label fw-semibold">Base 1D-CNN Classifier</label>
+                <select class="form-select" id="base_classifier_id" name="base_classifier_id">
+                    <option value="">Select a CNN classifier...</option>
+                    {% for clf in cnn_classifiers %}
+                    <option value="{{ clf.id }}">
+                        {{ clf.name }}{% if clf.species %} ({{ clf.species.name }}){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="freeze_backbone" name="freeze_backbone">
+                    <label class="form-check-label" for="freeze_backbone">
+                        Freeze convolutional backbone (train new classification head only)
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label for="split_mode" class="form-label fw-semibold">Train / Test Validation Split</label>
+                <select class="form-select" id="split_mode" name="split_mode">
+                    {% if training_source_type == 'folder' %}
+                    <option value="stratified_random" selected>Stratified Random (80/20 Call-Level)</option>
+                    {% elif training_source_type == 'species' %}
+                    <option value="recording_grouped" selected>Grouped by Recording (80/20 — Prevents Recording Leakage)</option>
+                    <option value="explicit_split">Explicit Train vs. Held-Out Test Batches</option>
+                    <option value="stratified_random">Stratified Random (80/20 Call-Level)</option>
+                    {% else %}
+                    <option value="recording_grouped" selected>Grouped by Recording (80/20, auto-stratified if single WAV)</option>
+                    <option value="stratified_random">Stratified Random (80/20 Call-Level)</option>
+                    {% endif %}
+                </select>
+                <div class="form-text text-muted">
+                    Recording-grouped splitting keeps all calls from the same WAV file on one side of the split.
+                </div>
+            </div>
+
+            {% if training_source_type == 'species' %}
+            <div class="col-md-6" id="cnn-data-scope-group">
+                <label for="data_scope" class="form-label fw-semibold">Dataset Scope</label>
+                <select class="form-select" id="data_scope" name="data_scope">
+                    <option value="all" selected>All accessible task batches for {{ species.name }}</option>
+                    {% if species_projects %}
+                    <option value="selected_projects">Filter to selected Projects</option>
+                    {% endif %}
+                    {% if species_batches %}
+                    <option value="selected_batches">Filter to selected Task Batches</option>
+                    {% endif %}
+                </select>
+                <div class="form-text text-muted">
+                    Restrict training to specific experiments/projects or use all labeled calls.
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if training_source_type == 'species' %}
+        {% if species_projects %}
+        <div id="cnn-selected-projects-box" class="border rounded p-3 mb-3 bg-body-tertiary" hidden>
+            <label class="form-label fw-semibold mb-2">Select Projects to Include</label>
+            <div class="row">
+                {% for proj in species_projects %}
+                <div class="col-md-6 mb-1">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="selected_project_ids"
+                               value="{{ proj.id }}" id="proj_scope_{{ proj.id }}" checked>
+                        <label class="form-check-label" for="proj_scope_{{ proj.id }}">
+                            {{ proj.name }}
+                            <span class="badge bg-secondary ms-1">{{ proj.labeled_count }} calls / {{ proj.batch_count }} batch{{ proj.batch_count|pluralize:"es" }}</span>
+                        </label>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if species_batches %}
+        <div id="cnn-selected-batches-box" class="border rounded p-3 mb-3 bg-body-tertiary" hidden>
+            <label class="form-label fw-semibold mb-2">Select Task Batches to Include</label>
+            <div class="row">
+                {% for b in species_batches %}
+                <div class="col-md-6 mb-1">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="selected_batch_ids"
+                               value="{{ b.id }}" id="batch_scope_{{ b.id }}" checked>
+                        <label class="form-check-label" for="batch_scope_{{ b.id }}">
+                            {{ b.name }}
+                            <small class="text-muted">({{ b.project.name }} — {{ b.labeled_count }} labeled)</small>
+                        </label>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div id="cnn-explicit-split-box" class="border rounded p-3 mb-3 bg-body-tertiary" hidden>
+            <div class="alert alert-secondary py-2 mb-3">
+                <small>
+                    <i class="fas fa-shield-alt me-1"></i>
+                    Select distinct batches for <strong>Training</strong> and <strong>Held-Out Testing</strong> (for example, train on Colony Cage recordings and test on a separate experiment).
+                </small>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <h6 class="fw-semibold">Training Batches</h6>
+                    {% for b in species_batches %}
+                    <div class="form-check mb-1">
+                        <input class="form-check-input cnn-train-batch-cb" type="checkbox" name="train_batch_ids"
+                               value="{{ b.id }}" id="train_batch_{{ b.id }}">
+                        <label class="form-check-label" for="train_batch_{{ b.id }}">
+                            {{ b.name }} <small class="text-muted">({{ b.project.name }}, {{ b.labeled_count }} calls)</small>
+                        </label>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="col-md-6">
+                    <h6 class="fw-semibold">Held-Out Test Batches</h6>
+                    {% for b in species_batches %}
+                    <div class="form-check mb-1">
+                        <input class="form-check-input cnn-test-batch-cb" type="checkbox" name="test_batch_ids"
+                               value="{{ b.id }}" id="test_batch_{{ b.id }}">
+                        <label class="form-check-label" for="test_batch_{{ b.id }}">
+                            {{ b.name }} <small class="text-muted">({{ b.project.name }}, {{ b.labeled_count }} calls)</small>
+                        </label>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <hr>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-3" id="cnn-pad-quantile-group">
+                <label for="pad_quantile" class="form-label fw-semibold">Length Percentile (%)</label>
+                <input type="number" class="form-control" id="pad_quantile" name="pad_quantile"
+                       value="98" min="50" max="100" step="1">
+                <div class="form-text text-muted">Zero-pads shorter calls; trims outliers above this quantile.</div>
+            </div>
+
+            <div class="col-md-3">
+                <label for="epochs" class="form-label fw-semibold">Epochs</label>
+                <input type="number" class="form-control" id="epochs" name="epochs"
+                       value="30" min="1" max="200" step="1">
+                <div class="form-text text-muted">Training passes (default 30).</div>
+            </div>
+
+            <div class="col-md-3">
+                <label for="batch_size" class="form-label fw-semibold">Batch Size</label>
+                <select class="form-select" id="batch_size" name="batch_size">
+                    <option value="8">8</option>
+                    <option value="16" selected>16 (Recommended)</option>
+                    <option value="32">32</option>
+                    <option value="64">64</option>
+                </select>
+                <div class="form-text text-muted">Calls per gradient step.</div>
+            </div>
+
+            <div class="col-md-3">
+                <label for="dropout" class="form-label fw-semibold">Head Dropout</label>
+                <input type="number" class="form-control" id="dropout" name="dropout"
+                       value="0.0" min="0.0" max="0.5" step="0.05">
+                <div class="form-text text-muted">0.0 (off) to 0.5 (regularized).</div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="normalize_per_call" name="normalize_per_call" checked>
+                    <label class="form-check-label fw-semibold" for="normalize_per_call">
+                        Normalize amplitude within each call (per-call z-score)
+                    </label>
+                    <div class="form-text text-muted">
+                        Makes quiet/distant vocalizations match nearby ones. Disable if absolute amplitude differentiates call types.
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="use_class_weights" name="use_class_weights" checked>
+                    <label class="form-check-label fw-semibold" for="use_class_weights">
+                        Balance rare call types with inverse-frequency class weights
+                    </label>
+                    <div class="form-text text-muted">
+                        Weights each call type by <code>max(count) / count</code> so rare calls aren't ignored.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

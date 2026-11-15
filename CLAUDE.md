@@ -182,11 +182,11 @@ See [Testing Guide](docs/TESTING.md) for full testing documentation.
 - **Segment** - Individual detected call within a segmentation
 
 ### Classification
-- **Classifier** - ML classifier model (KNN or LDA)
+- **Classifier** - ML classifier model (KNN or LDA via R server, or native Python 1D-CNN `.keras` model)
 - **ClassificationRun** - Classification job for a segmentation
 - **ClassificationResult** - Prediction result for a segment
 - **CallProbability** - Per-call-type probability from classification
-- **ClassifierTrainingJob** - Tracks classifier training from task batches
+- **ClassifierTrainingJob** - Tracks classifier training and evaluation metrics (`metrics` JSON) from task batches, species, or folders
 
 ### Clustering
 - **ClusteringAlgorithm** - Algorithm config (kmeans, dbscan, hierarchical, etc.)
@@ -205,11 +205,18 @@ See [Testing Guide](docs/TESTING.md) for full testing documentation.
 ## Domain Systems
 
 ### Classification System
-Runs are processed via queue: created with status "queued", picked up by `process_classification_queue` task (every 30s), processed via R server.
+Runs are processed via queue: created with status "queued", picked up by `process_classification_queue` task (every 30s), and dispatched either to the R server (`run_call_classification` for KNN/LDA) or to the Python Keras 3 + CPU PyTorch engine (`run_cnn_classification` for 1D-CNN `.keras` models).
+
+**1D-CNN Waveform Subsystem (`battycoda_app/audio/task_modules/cnn/`):**
+- Supports training from scratch (`cnn_2layer` GlobalMaxPool or `cnn_3layer_gru` GRU), transfer-learning / fine-tuning an existing CNN (`base_classifier`), and uploading external `.keras` models (compatible with R `keras3::save_model`).
+- Leakage-safe splitting (`recording_grouped`, `explicit_split`, `stratified_random`), sample-rate standardization, optional per-call z-score normalization, and on-disk `float32` `np.memmap` streaming.
+- **Prefork safety rule:** Never import `keras` or `torch` at module top level in Celery task modules — always lazy-import inside worker task functions so Celery's `MainProcess` stays single-threaded prior to `fork()`.
 
 Key files:
 - `battycoda_app/audio/task_modules/classification/run_classification.py`
+- `battycoda_app/audio/task_modules/cnn/`
 - `battycoda_app/audio/task_modules/queue_processor.py`
+- `battycoda_app/views_classification/cnn_upload.py`
 
 ### Clustering System
 Groups similar segments using unsupervised ML.

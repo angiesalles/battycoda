@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+
+{% block title %}Upload Pre-Trained CNN Classifier | BattyCoda{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <h1 class="mb-4">Upload Pre-Trained 1D-CNN Classifier</h1>
+
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="{% url 'battycoda_app:classification_home' %}">Classification</a></li>
+                    <li class="breadcrumb-item"><a href="{% url 'battycoda_app:classifier_list' %}">Custom Classifiers</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Upload Pre-Trained CNN</li>
+                </ol>
+            </nav>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-9">
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h4 class="mb-0">Import External Keras 3 (<code>.keras</code>) Model</h4>
+                </div>
+                <div class="card-body">
+                    <form method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+
+                        <div class="mb-3">
+                            <label for="name" class="form-label">Classifier Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="name" name="name"
+                                   placeholder="e.g., Carollia Colony 1D-CNN" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Description</label>
+                            <textarea class="form-control" id="description" name="description" rows="2"
+                                      placeholder="Notes on training dataset, species, or experiment"></textarea>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label for="species_id" class="form-label">Target Species <span class="text-danger">*</span></label>
+                                <select class="form-select" id="species_id" name="species_id" required>
+                                    <option value="">Select species...</option>
+                                    {% for sp in species_list %}
+                                    <option value="{{ sp.id }}">{{ sp.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="form-text text-muted">
+                                    Output classes will map to this species's call short names.
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="target_sample_rate" class="form-label">Training Sample Rate (Hz) <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control" id="target_sample_rate" name="target_sample_rate"
+                                       value="250000" min="8000" max="1000000" step="1" required>
+                                <div class="form-text text-muted">
+                                    Recordings at other sample rates will be automatically resampled to match.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label for="keras_file" class="form-label">Keras 3 Model File (<code>.keras</code>) <span class="text-danger">*</span></label>
+                                <input type="file" class="form-control" id="keras_file" name="keras_file" accept=".keras" required>
+                                <div class="form-text text-muted">
+                                    Saved from R <code>keras3::save_model(model, "model.keras")</code> or Python Keras 3.
+                                    <code>max_len</code> and output class count are read automatically from the model.
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="sidecar_file" class="form-label">Optional Metadata JSON (<code>.json</code>)</label>
+                                <input type="file" class="form-control" id="sidecar_file" name="sidecar_file" accept=".json">
+                                <div class="form-text text-muted">
+                                    Optional BattyCoda sidecar JSON to auto-fill sample rate and class ordering.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="class_names" class="form-label">Ordered Output Call Short Names (Output 0 .. C-1) <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="class_names" name="class_names"
+                                   placeholder="e.g., ADS, DC, EC">
+                            <div class="form-text text-muted" id="species-calls-helper">
+                                Comma-separated call <code>short_name</code>s in the exact softmax index order trained in your script.
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="normalize_per_call" name="normalize_per_call" checked>
+                                <label class="form-check-label fw-semibold" for="normalize_per_call">
+                                    Normalize amplitude within each call (per-call z-score)
+                                </label>
+                                <div class="form-text text-muted">
+                                    Enable if your model was trained with <code>(wave - mean(wave)) / sd(wave)</code>.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="text-end">
+                            <a href="{% url 'battycoda_app:classifier_list' %}" class="btn btn-secondary me-2">Cancel</a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-upload me-1"></i> Validate &amp; Import CNN
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-3">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Exporting from R</h5>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted mb-2">
+                        In R with <code>keras3</code>, save your trained model using the portable Keras v3 archive format:
+                    </p>
+                    <pre class="bg-body-tertiary p-2 rounded small mb-2"><code>save_model(
+  model,
+  "bat_cnn.keras"
+)</code></pre>
+                    <p class="small text-muted mb-0">
+                        Once imported, you can run classification directly or fine-tune this network on new BattyCoda datasets!
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% load static %}
+<div id="upload-cnn-data" data-species-calls="{{ species_calls_json }}" hidden></div>
+<script src="{% static 'js/pages/upload-cnn-classifier.js' %}"></script>
+{% endblock %}

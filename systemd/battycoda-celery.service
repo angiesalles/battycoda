@@ -11,6 +11,7 @@ Group=ubuntu
 WorkingDirectory=/home/ubuntu/battycoda
 LimitNOFILE=65536
 Environment=PATH=/home/ubuntu/battycoda/venv/bin
+Environment=KERAS_BACKEND=torch
 EnvironmentFile=/home/ubuntu/battycoda/.env
 ExecStart=/home/ubuntu/battycoda/venv/bin/celery -A config worker --loglevel=info --concurrency=2
 Restart=always

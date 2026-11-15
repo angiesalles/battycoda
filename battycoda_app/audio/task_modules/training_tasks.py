@@ -43,6 +43,11 @@ def train_classifier(self, training_job_id):
 
     try:
         training_job = ClassifierTrainingJob.objects.get(id=training_job_id)
+        if (training_job.parameters or {}).get("algorithm_type", "").lower() == "cnn":
+            from .cnn.trainer import run_cnn_training_job
+
+            return run_cnn_training_job(training_job_id)
+
         update_classification_run_status(training_job, "in_progress", progress=5)
 
         # Get labeled tasks from batch
@@ -177,6 +182,11 @@ def train_classifier_from_folder(self, training_job_id, species_id):
 
     try:
         training_job = ClassifierTrainingJob.objects.get(id=training_job_id)
+        if (training_job.parameters or {}).get("algorithm_type", "").lower() == "cnn":
+            from .cnn.trainer import run_cnn_training_job
+
+            return run_cnn_training_job(training_job_id, species_id=species_id)
+
         species = Species.objects.get(id=species_id)
 
         update_classification_run_status(training_job, "in_progress", progress=5)
@@ -261,6 +271,11 @@ def train_classifier_from_species(self, training_job_id, species_id):
 
     try:
         training_job = ClassifierTrainingJob.objects.get(id=training_job_id)
+        if (training_job.parameters or {}).get("algorithm_type", "").lower() == "cnn":
+            from .cnn.trainer import run_cnn_training_job
+
+            return run_cnn_training_job(training_job_id, species_id=species_id)
+
         species = Species.objects.get(id=species_id)
 
         update_classification_run_status(training_job, "in_progress", progress=5)
@@ -364,7 +379,7 @@ def _stratified_sample(tasks_qs, max_samples):
     total = sum(len(ids) for ids in by_label.values())
     sampled_ids = []
 
-    for label, ids in by_label.items():
+    for _label, ids in by_label.items():
         # Proportional allocation, but at least 2 per label for train/test split
         n = max(2, round(len(ids) / total * max_samples))
         n = min(n, len(ids))

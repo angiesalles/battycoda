@@ -59,14 +59,18 @@
                             <select class="form-select" id="algorithm_type" name="algorithm_type">
                                 <option value="knn">K-Nearest Neighbors (KNN)</option>
                                 <option value="lda">Linear Discriminant Analysis (LDA)</option>
+                                <option value="cnn">1D-CNN (Waveform Deep Learning)</option>
                             </select>
                             <div class="form-text text-muted">
                                 <ul class="mb-0">
                                     <li><strong>K-Nearest Neighbors (KNN):</strong> Works well with small to medium datasets, fast predictions</li>
                                     <li><strong>Linear Discriminant Analysis (LDA):</strong> Better for larger datasets, handles class imbalance well</li>
+                                    <li><strong>1D-CNN (Waveform Deep Learning):</strong> End-to-end convolutional network trained directly on raw waveforms (supports scratch training and fine-tuning)</li>
                                 </ul>
                             </div>
                         </div>
+
+                        {% include 'classification/includes/cnn_training_options.html' %}
                         
                         <!-- Always use full probability distribution -->
                         <input type="hidden" name="response_format" value="full_probability">
@@ -132,4 +136,9 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% load static %}
+<script src="{% static 'js/pages/cnn-training-options.js' %}"></script>
 {% endblock %}

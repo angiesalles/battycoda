@@ -104,6 +104,129 @@
                     {% endif %}
                 </div>
             </div>
+
+            {% if job.metrics %}
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0"><i class="fas fa-chart-bar me-2"></i>Evaluation Metrics</h4>
+                    {% if confusion_rows %}
+                    <a href="{% url 'battycoda_app:download_confusion_matrix_csv' job_id=job.id %}" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-download me-1"></i> Download Confusion Matrix CSV
+                    </a>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    {% if job.metrics.fallback_reason %}
+                    <div class="alert alert-warning py-2">
+                        <i class="fas fa-info-circle me-1"></i>{{ job.metrics.fallback_reason }}
+                    </div>
+                    {% endif %}
+
+                    <div class="row g-3 mb-4 text-center">
+                        <div class="col-sm-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted small">Held-Out Test Accuracy</div>
+                                <div class="fs-3 fw-bold text-success">{{ job.metrics.test_accuracy_pct|floatformat:1 }}%</div>
+                                <div class="small text-muted">{{ job.metrics.test_count }} test calls</div>
+                            </div>
+                        </div>
+                        {% if job.metrics.show_top2 and job.metrics.top2_accuracy_pct is not None %}
+                        <div class="col-sm-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted small">Top-2 Test Accuracy</div>
+                                <div class="fs-3 fw-bold text-primary">{{ job.metrics.top2_accuracy_pct|floatformat:1 }}%</div>
+                                <div class="small text-muted">True call in top 2 predictions</div>
+                            </div>
+                        </div>
+                        {% endif %}
+                        <div class="col-sm-4">
+                            <div class="border rounded p-3 h-100">
+                                <div class="text-muted small">Training Partition</div>
+                                <div class="fs-4 fw-semibold">{{ job.metrics.train_count }} calls</div>
+                                <div class="small text-muted">
+                                    Split: <code>{{ job.metrics.effective_split_mode }}</code>
+                                    {% if job.metrics.final_train_accuracy_pct is not None %}
+                                    | Train Acc: {{ job.metrics.final_train_accuracy_pct|floatformat:1 }}%
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="small text-muted mb-3">
+                        <strong>Model Config:</strong>
+                        <code>{{ job.metrics.architecture }}</code>
+                        {% if job.metrics.base_classifier_name %}
+                        (fine-tuned from <em>{{ job.metrics.base_classifier_name }}</em>)
+                        {% endif %}
+                        &bull; {{ job.metrics.target_sample_rate }} Hz
+                        &bull; <code>max_len={{ job.metrics.max_len }}</code> samples
+                        &bull; Per-call z-score: <strong>{% if job.metrics.normalize_per_call %}On{% else %}Off{% endif %}</strong>
+                        &bull; Class weights: <strong>{% if job.metrics.use_class_weights %}On{% else %}Off{% endif %}</strong>
+                    </div>
+
+                    {% if job.metrics.thresholds %}
+                    <h5>Confidence Threshold Performance</h5>
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Max Probability Threshold</th>
+                                    <th>Retained Test Calls</th>
+                                    <th>Coverage</th>
+                                    <th>Accuracy on Retained Calls</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in job.metrics.thresholds %}
+                                <tr>
+                                    <td><code>&gt; {{ t.threshold|floatformat:2 }}</code></td>
+                                    <td>{{ t.retained_count }} / {{ t.total_count }}</td>
+                                    <td>{{ t.coverage_pct|floatformat:1 }}%</td>
+                                    <td>
+                                        {% if t.accuracy_pct is not None %}
+                                        <strong>{{ t.accuracy_pct|floatformat:1 }}%</strong>
+                                        {% else %}
+                                        <span class="text-muted">N/A (0 calls)</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+
+                    {% if confusion_rows %}
+                    <h5>Confusion Matrix <small class="text-muted fs-6">(Rows = Predicted, Columns = Reference / Actual)</small></h5>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered text-center align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="text-start">Predicted \ Actual</th>
+                                    {% for lbl in confusion_labels %}
+                                    <th><code>{{ lbl }}</code></th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in confusion_rows %}
+                                <tr>
+                                    <th class="text-start table-light"><code>{{ row.predicted_label }}</code></th>
+                                    {% for cell in row.cells %}
+                                    <td class="{% if cell.is_diagonal and cell.count > 0 %}table-success fw-bold{% elif cell.count > 0 %}table-warning{% else %}text-muted{% endif %}">
+                                        {{ cell.count }}
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
             
             <!-- Training data summary -->
             {% if task_batch or species %}
@@ -226,7 +349,7 @@
 <div id="job-detail-data"
      data-job-id="{{ job.id }}"
      data-job-status="{{ job.status }}"
-     data-status-url="/automation/classifiers/{{ job.id }}/status/"
+     data-status-url="{% url 'battycoda_app:classifier_training_job_status' job_id=job.id %}"
      hidden>
 </div>
 <script src="{% static 'js/pages/classification-job-detail.js' %}"></script>

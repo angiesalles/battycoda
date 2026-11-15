@@ -70,6 +70,7 @@ app.autodiscover_tasks(
         "battycoda_app.audio.task_modules.segmentation_tasks",
         "battycoda_app.audio.task_modules.classification.run_classification",
         "battycoda_app.audio.task_modules.classification.dummy_classifier",
+        "battycoda_app.audio.task_modules.cnn.predictor",
         "battycoda_app.audio.task_modules.training_tasks",
         "battycoda_app.audio.task_modules.clustering.tasks",
         "battycoda_app.audio.task_modules.queue_processor",

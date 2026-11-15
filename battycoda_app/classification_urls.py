@@ -11,6 +11,7 @@ from .views_classification.batch_operations import (
     classify_unclassified_segments_view,
     create_classification_for_species_view,
 )
+from .views_classification.cnn_upload import upload_cnn_classifier_view
 from .views_classification.dashboard import classification_home_view
 from .views_classification.folder_training import (
     create_classifier_from_folder_view,
@@ -28,6 +29,7 @@ from .views_classification.job_status import (
     classifier_training_job_detail_view,
     classifier_training_job_status_view,
     delete_classifier_training_job_view,
+    download_confusion_matrix_csv_view,
 )
 from .views_classification.results_application import apply_classification_results_view
 from .views_classification.run_creation import create_classification_run_view, delete_classification_run_view
@@ -90,6 +92,7 @@ urlpatterns = [
         name="create_tasks_for_species",
     ),
     path("classification/classifiers/", classifier_list_view, name="classifier_list"),
+    path("classification/classifiers/upload-cnn/", upload_cnn_classifier_view, name="upload_cnn_classifier"),
     path(
         "classification/classifiers/create/", create_classifier_training_job_view, name="create_classifier_training_job"
     ),
@@ -107,6 +110,11 @@ urlpatterns = [
         "classification/classifiers/<int:job_id>/status/",
         classifier_training_job_status_view,
         name="classifier_training_job_status",
+    ),
+    path(
+        "classification/classifiers/<int:job_id>/confusion-matrix-csv/",
+        download_confusion_matrix_csv_view,
+        name="download_confusion_matrix_csv",
     ),
     path(
         "classification/classifiers/<int:job_id>/delete/",
