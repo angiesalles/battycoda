@@ -17,15 +17,16 @@ library(viridis)
 # Get command line arguments
 args <- commandArgs(trailingOnly = TRUE)
 
-# Check for command line port argument
+# Check for command line arguments (--port=..., --host=...)
 port <- 8000  # Default port
-if (length(args) > 0 && startsWith(args[1], "--port=")) {
-  port_arg <- sub("--port=", "", args[1])
-  port <- as.numeric(port_arg)
+host <- "127.0.0.1"  # Bind to loopback only by default
+for (arg in args) {
+  if (startsWith(arg, "--port=")) {
+    port <- as.numeric(sub("--port=", "", arg))
+  } else if (startsWith(arg, "--host=")) {
+    host <- sub("--host=", "", arg)
+  }
 }
-
-# Set host to listen on all interfaces
-host <- "0.0.0.0"  
 
 # Print banner
 cat("====================================\n")
