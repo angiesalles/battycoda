@@ -172,21 +172,22 @@ See [Testing Guide](docs/TESTING.md) for full testing documentation.
 
 ### Organization
 - **Project** - Projects within a group for organizing recordings
-- **Species** - Bat species with image and spectrogram settings
-- **Call** - Call types associated with a species
+- **Species** (`LabelScheme` alias) - Flexible label scheme (`dimension`: `call_type`, `species_id`, `sex`, `individual`, `behavior`, `syllable`, `custom`; customizable `axis_label`; optional `subject_taxon`) with image and spectrogram settings
+- **Call** (`Label` alias) - Labels associated with a scheme (`short_name` up to 100 chars, `display_order`, optional `linked_scheme` for species-to-repertoire cascades)
 
 ### Recordings & Segmentation
-- **Recording** - WAV file uploads with duration and metadata
+- **Recording** - WAV file uploads with duration, metadata, optional `species` (`None` allowed for unknown/multi-species audio), `recording_scope` (`known` / `unknown_or_mixed`), and `subject_taxon`
 - **SegmentationAlgorithm** - Algorithm definitions (e.g., amplitude threshold)
 - **Segmentation** - A segmentation run on a recording
 - **Segment** - Individual detected call within a segmentation
 
 ### Classification
-- **Classifier** - ML classifier model (KNN or LDA via R server, or native Python 1D-CNN `.keras` model)
-- **ClassificationRun** - Classification job for a segmentation
+- **Classifier** - ML classifier model (KNN or LDA via R server, or native Python 1D-CNN `.keras` model) targeting a `LabelScheme` (`species` / `label_scheme`), with optional `expected_taxon`
+- **ClassificationRun** - Classification job for a segmentation with target `label_scheme` (`effective_label_scheme`) and optional `segment_filter` JSON for cascaded subset runs
 - **ClassificationResult** - Prediction result for a segment
-- **CallProbability** - Per-call-type probability from classification
-- **ClassifierTrainingJob** - Tracks classifier training and evaluation metrics (`metrics` JSON) from task batches, species, or folders
+- **CallProbability** - Per-label probability from classification
+- **SegmentLabel** - Canonical resolved label per `(segment, scheme)` with `provenance` (`human_task`, `ml_run`, `cluster_mapping`, `api_import`) and human-priority `upsert_segment_label`
+- **ClassifierTrainingJob** - Tracks classifier training and evaluation metrics (`metrics` JSON) from task batches, label schemes, or folders
 
 ### Clustering
 - **ClusteringAlgorithm** - Algorithm config (kmeans, dbscan, hierarchical, etc.)
@@ -203,6 +204,13 @@ See [Testing Guide](docs/TESTING.md) for full testing documentation.
 - **UserNotification** - User notifications
 
 ## Domain Systems
+
+### Flexible Label Schemes & Multi-Axis Workflows
+- **Label Schemes (`Species` / `LabelScheme`):** A scheme can represent a single-species call repertoire (`dimension="call_type"`), a multi-species ID set (`dimension="species_id"`), caller sex (`dimension="sex"`), individual ID, behavior, syllable type, or any custom category with a custom `axis_label`.
+- **Unknown / Mixed Species Uploads:** `Recording.species` is nullable (`recording_scope="unknown_or_mixed"`), allowing users to upload unidentified or multi-species field recordings and run any compatible classifier on the resulting `Segmentation`.
+- **Orthogonal & Cascaded Classification:** Multiple `ClassificationRun`s targeting different schemes (e.g., Species ID, Call Type, Sex) can run on the same `Segmentation` without re-uploading WAVs or regenerating spectrograms. Runs resolve labels from `classification_run.effective_label_scheme` (never `recording.species`), and `segment_filter` enables cascaded runs restricted to segments matching an upstream `SegmentLabel` (e.g., run a *Carollia* call-type classifier only on segments labeled `Carollia perspicillata`).
+- **Explicit `SegmentLabel` Resolution & Human Priority:** Completing a human `Task` automatically writes `SegmentLabel(provenance="human_task")`. ML predictions and cluster mappings write to `SegmentLabel` **explicitly** when a user invokes **Apply Results** (`upsert_segment_label`), which never overwrites human labels unless forced.
+- **Multi-Axis Task Batches & Wide CSV Exports:** `TaskBatch` deduplication is scoped to `(source_segment, species)` so one segmentation can have separate annotation batches per scheme (e.g., Call Type + Sex), while cross-scheme resolved labels appear as context badges in the annotation sidebar. `/projects/<id>/export-segments/` and `/recordings/<id>/export-segments/` stream wide CSVs with one row per segment and dynamic `<Axis>` / `<Axis> Confidence` / `<Axis> Source` columns.
 
 ### Classification System
 Runs are processed via queue: created with status "queued", picked up by `process_classification_queue` task (every 30s), and dispatched either to the R server (`run_call_classification` for KNN/LDA) or to the Python Keras 3 + CPU PyTorch engine (`run_cnn_classification` for 1D-CNN `.keras` models).

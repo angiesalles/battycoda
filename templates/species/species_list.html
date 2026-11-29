@@ -1,21 +1,32 @@
 {% extends 'list_view_base.html' %}
 {% load static %}
 
-{% block page_title %}Species{% endblock %}
-{% block list_title %}Species{% endblock %}
-{% block card_title %}All Species{% endblock %}
+{% block page_title %}Label Schemes{% endblock %}
+{% block list_title %}Label Schemes{% endblock %}
+{% block card_title %}Label Schemes{% if selected_dimension %} — Filtered{% endif %}{% endblock %}
 {% block item_count %}{{ species_list|length }}{% endblock %}
 
 {% block action_buttons %}
-<a href="{% url 'battycoda_app:create_species' %}" class="btn btn-primary" 
-   data-bs-toggle="tooltip" data-bs-placement="bottom" title="Add a new species">
-    <span class="fas fa-plus me-1"></span> New Species
-</a>
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="btn-group btn-group-sm me-2" role="group" aria-label="Filter by dimension">
+        <a href="{% url 'battycoda_app:species_list' %}" class="btn {% if not selected_dimension %}btn-secondary{% else %}btn-outline-secondary{% endif %}">All</a>
+        <a href="{% url 'battycoda_app:species_list' %}?dimension=call_type" class="btn {% if selected_dimension == 'call_type' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Call Repertoires</a>
+        <a href="{% url 'battycoda_app:species_list' %}?dimension=species" class="btn {% if selected_dimension == 'species' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Species ID</a>
+        <a href="{% url 'battycoda_app:species_list' %}?dimension=sex" class="btn {% if selected_dimension == 'sex' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Sex</a>
+        <a href="{% url 'battycoda_app:species_list' %}?dimension=behavior" class="btn {% if selected_dimension == 'behavior' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Behavior</a>
+        <a href="{% url 'battycoda_app:species_list' %}?dimension=custom" class="btn {% if selected_dimension == 'custom' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">Custom</a>
+    </div>
+    <a href="{% url 'battycoda_app:create_species' %}" class="btn btn-primary"
+       data-bs-toggle="tooltip" data-bs-placement="bottom" title="Add a new label scheme">
+        <span class="fas fa-plus me-1"></span> New Label Scheme
+    </a>
+</div>
 {% endblock %}
 
 {% block table_header %}
 <th>Name</th>
-<th>Call Types</th>
+<th>Axis / Category</th>
+<th>Labels</th>
 <th>Tasks</th>
 <th>Created</th>
 <th>Actions</th>
@@ -33,6 +44,7 @@
 {% block delete_url %}{% url 'battycoda_app:delete_species' item.id %}{% endblock %}
 
 {% block item_fields %}
+<td><span class="badge {{ item.dimension_badge_class }}">{{ item.effective_axis_label }}</span></td>
 <td>{{ item.calls.count }}</td>
 <td>{{ item.group_task_count }}</td>
 <td data-utc-date="{{ item.created_at|date:'c' }}" data-date-format="date">{{ item.created_at|date:"M d, Y" }}</td>
@@ -43,53 +55,53 @@
 <tr>
     <td>
         <a href="{% url 'battycoda_app:species_detail' item.id %}" class="text-decoration-none">
-            {{ item.name }}{% if item.is_system %} <span class="badge badge-secondary">System</span>{% endif %}
+            {{ item.name }}{% if item.is_system %} <span class="badge bg-secondary">System</span>{% endif %}
         </a>
+        {% if item.subject_taxon and item.subject_taxon != item.name %}
+        <div><small class="text-muted">Subject: {{ item.subject_taxon }}</small></div>
+        {% endif %}
     </td>
-    
+
+    <td>
+        <span class="badge {{ item.dimension_badge_class }}">{{ item.effective_axis_label }}</span>
+        <small class="text-muted ms-1">({{ item.get_dimension_display }})</small>
+    </td>
     <td>{{ item.calls.count }}</td>
     <td>{{ item.group_task_count }}</td>
     <td data-utc-date="{{ item.created_at|date:'c' }}" data-date-format="date">{{ item.created_at|date:"M d, Y" }}</td>
-    
+
     <td>
         <div class="btn-group">
-            <!-- View button -->
-            <a href="{% url 'battycoda_app:species_detail' item.id %}" 
+            <a href="{% url 'battycoda_app:species_detail' item.id %}"
                class="btn btn-sm btn-primary me-1"
-               data-bs-toggle="tooltip" data-bs-placement="top" 
+               data-bs-toggle="tooltip" data-bs-placement="top"
                title="View details">
                 <span class="fas fa-eye"></span>
             </a>
-            
+
             {% if item.is_system %}
-            <!-- Disabled edit button for system species -->
-            <a href="javascript:void(0)" 
+            <a href="javascript:void(0)"
                class="btn btn-sm btn-secondary me-1 disabled"
-               data-bs-toggle="tooltip" data-bs-placement="top" 
-               title="System species cannot be edited">
+               data-bs-toggle="tooltip" data-bs-placement="top"
+               title="System schemes cannot be edited">
                 <span class="fas fa-pen"></span>
             </a>
-            
-            <!-- Disabled delete button for system species -->
-            <a href="javascript:void(0)" 
+            <a href="javascript:void(0)"
                class="btn btn-sm btn-secondary disabled"
-               data-bs-toggle="tooltip" data-bs-placement="top" 
-               title="System species cannot be deleted">
+               data-bs-toggle="tooltip" data-bs-placement="top"
+               title="System schemes cannot be deleted">
                 <span class="fas fa-trash"></span>
             </a>
             {% else %}
-            <!-- Edit button for regular species -->
-            <a href="{% url 'battycoda_app:edit_species' item.id %}" 
+            <a href="{% url 'battycoda_app:edit_species' item.id %}"
                class="btn btn-sm btn-info me-1"
-               data-bs-toggle="tooltip" data-bs-placement="top" 
+               data-bs-toggle="tooltip" data-bs-placement="top"
                title="Edit">
                 <span class="fas fa-pen"></span>
             </a>
-            
-            <!-- Delete button for regular species -->
-            <a href="{% url 'battycoda_app:delete_species' item.id %}" 
+            <a href="{% url 'battycoda_app:delete_species' item.id %}"
                class="btn btn-sm btn-danger"
-               data-bs-toggle="tooltip" data-bs-placement="top" 
+               data-bs-toggle="tooltip" data-bs-placement="top"
                title="Delete">
                 <span class="fas fa-trash"></span>
             </a>
@@ -100,10 +112,10 @@
 {% endfor %}
 {% endblock %}
 
-{% block empty_icon %}fas fa-leaf{% endblock %}
-{% block empty_title %}No Species Found{% endblock %}
-{% block empty_text %}Create your first species to get started.{% endblock %}
+{% block empty_icon %}fas fa-tags{% endblock %}
+{% block empty_title %}No Label Schemes Found{% endblock %}
+{% block empty_text %}Create a label scheme (species repertoire, multi-species ID set, sex, or custom category) to get started.{% endblock %}
 {% block create_url %}{% url 'battycoda_app:create_species' %}{% endblock %}
-{% block create_text %}Add New Species{% endblock %}
+{% block create_text %}Add New Label Scheme{% endblock %}
 
 {% block all_items_url %}{% url 'battycoda_app:species_list' %}{% endblock %}

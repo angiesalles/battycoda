@@ -18,8 +18,14 @@
                         <i class="fas fa-project-diagram"></i> Explore Clusters
                     </a>
                     <a href="{% url 'battycoda_app:map_clusters_to_calls' run_id=clustering_run.id %}" class="btn btn-info">
-                        <i class="fas fa-exchange-alt"></i> Map to Call Types
+                        <i class="fas fa-exchange-alt"></i> Map to Labels
                     </a>
+                    <form method="post" action="{% url 'battycoda_app:apply_cluster_mappings' run_id=clustering_run.id %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-primary">
+                            <i class="fas fa-check-double"></i> Apply Mappings
+                        </button>
+                    </form>
                     <div class="btn-group">
                         <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             <i class="fas fa-download"></i> Export
@@ -67,7 +73,7 @@
                                         {{ clustering_run.project.name }}
                                         <br>
                                         <small class="text-muted">
-                                            Species: {{ clustering_run.species.name }}<br>
+                                            Scheme Filter: {% if clustering_run.species %}{{ clustering_run.species.name }}{% else %}All Recordings in Project{% endif %}<br>
                                             {% if clustering_run.included_segmentations.count %}
                                             Recordings: {{ clustering_run.included_segmentations.count }}
                                             {% endif %}

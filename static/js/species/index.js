@@ -143,11 +143,7 @@ function addCall(shortName, longName) {
 
   // Check if adding is allowed
   if (!canAddCalls) {
-    showMessage(
-      addCallMessages,
-      'Cannot add call types for this species.',
-      'error'
-    );
+    showMessage(addCallMessages, 'Cannot add call types for this species.', 'error');
     return false;
   }
 
@@ -453,6 +449,40 @@ function setupFormSubmission(validateSpeciesName) {
 }
 
 /**
+ * Setup 1-click Label Scheme preset buttons on create page
+ */
+function setupPresetButtons() {
+  const buttons = document.querySelectorAll('.scheme-preset-btn');
+  if (!buttons.length) return;
+
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dim = btn.dataset.dimension || 'call_type';
+      const axis = btn.dataset.axis || '';
+      const presetCalls = btn.dataset.presetCalls || '';
+
+      const dimSelect = document.getElementById('id_dimension');
+      const axisInput = document.getElementById('id_axis_label');
+
+      if (dimSelect) dimSelect.value = dim;
+      if (axisInput) {
+        axisInput.value = axis;
+        if (!axis) axisInput.focus();
+      }
+
+      if (presetCalls && callTypes.length === 0) {
+        callTypes = presetCalls
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((shortName) => ({ short_name: shortName, long_name: '' }));
+        renderCallsTable();
+      }
+    });
+  });
+}
+
+/**
  * Initialize the species creation page functionality
  */
 export function initSpeciesCreate() {
@@ -470,6 +500,7 @@ export function initSpeciesCreate() {
   // Setup all functionality
   setupCallTypeManagement();
   setupFileParsing();
+  setupPresetButtons();
   const validateSpeciesName = setupNameValidation(existingSpeciesNames);
   setupFormSubmission(validateSpeciesName);
 }

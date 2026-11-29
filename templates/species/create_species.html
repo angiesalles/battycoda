@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Add New Species - BattyCoda{% endblock %}
+{% block title %}Create Label Scheme - BattyCoda{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -13,16 +13,41 @@
 
 {% block content %}
 <div class="section">
-    <h2>Add New Species</h2>
+    <h2>Create New Label Scheme</h2>
+    <p class="text-muted mb-3">
+        A <strong>Label Scheme</strong> defines a set of labels and an optional reference image for any classification or annotation question—such as a bat species' call repertoire, a multi-species ID set, caller sex, or any custom category.
+    </p>
+
+    <div class="mb-4 p-3 bg-light rounded border">
+        <div class="small fw-bold mb-2">Quick-Start Presets (1-click):</div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success scheme-preset-btn"
+                    data-dimension="call_type" data-axis="Call Type">
+                <i class="fas fa-wave-square me-1"></i> Single-Species Call Repertoire
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-primary scheme-preset-btn"
+                    data-dimension="species" data-axis="Species">
+                <i class="fas fa-crow me-1"></i> Multi-Species ID Set
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-info scheme-preset-btn"
+                    data-dimension="sex" data-axis="Sex" data-preset-calls="Female,Male,Unknown">
+                <i class="fas fa-venus-mars me-1"></i> Caller Sex (Female / Male)
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary scheme-preset-btn"
+                    data-dimension="custom" data-axis="">
+                <i class="fas fa-sliders-h me-1"></i> Custom Category & Axis
+            </button>
+        </div>
+    </div>
 
     <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
 
         {% include "species/includes/basic_form.html" %}
         {% include "species/includes/call_types.html" %}
-        
+
         <div style="margin-top: 20px;">
-            <button type="submit" id="submit-button" class="button" style="opacity: 1; transition: opacity 0.3s;">Save Species</button>
+            <button type="submit" id="submit-button" class="button" style="opacity: 1; transition: opacity 0.3s;">Save Label Scheme</button>
             <a href="{% url 'battycoda_app:species_list' %}" style="margin-left: 10px;">Cancel</a>
         </div>
     </form>

@@ -15,9 +15,7 @@ import users from '../fixtures/users.json' with { type: 'json' };
  */
 
 test.describe('Tasks - Unauthenticated', () => {
-  test('task batches page redirects to login when not authenticated', async ({
-    page,
-  }) => {
+  test('task batches page redirects to login when not authenticated', async ({ page }) => {
     await page.goto('/tasks/batches/');
 
     // Should redirect to login
@@ -28,9 +26,7 @@ test.describe('Tasks - Unauthenticated', () => {
     await expect(page.locator('input[name="password"]')).toBeVisible();
   });
 
-  test('task batch detail redirects to login when not authenticated', async ({
-    page,
-  }) => {
+  test('task batch detail redirects to login when not authenticated', async ({ page }) => {
     // Try to access batch detail (ID 1 may not exist, but should redirect regardless)
     await page.goto('/tasks/batches/1/');
 
@@ -38,36 +34,28 @@ test.describe('Tasks - Unauthenticated', () => {
     await expect(page).toHaveURL(/\/accounts\/login/);
   });
 
-  test('task batch review redirects to login when not authenticated', async ({
-    page,
-  }) => {
+  test('task batch review redirects to login when not authenticated', async ({ page }) => {
     await page.goto('/tasks/batches/1/review/');
 
     // Should redirect to login
     await expect(page).toHaveURL(/\/accounts\/login/);
   });
 
-  test('annotate task redirects to login when not authenticated', async ({
-    page,
-  }) => {
+  test('annotate task redirects to login when not authenticated', async ({ page }) => {
     await page.goto('/tasks/annotate/1/');
 
     // Should redirect to login
     await expect(page).toHaveURL(/\/accounts\/login/);
   });
 
-  test('task detail redirects to login when not authenticated', async ({
-    page,
-  }) => {
+  test('task detail redirects to login when not authenticated', async ({ page }) => {
     await page.goto('/tasks/1/');
 
     // Should redirect to login
     await expect(page).toHaveURL(/\/accounts\/login/);
   });
 
-  test('get next task redirects to login when not authenticated', async ({
-    page,
-  }) => {
+  test('get next task redirects to login when not authenticated', async ({ page }) => {
     await page.goto('/tasks/next/');
 
     // Should redirect to login
@@ -105,18 +93,14 @@ test.describe('Task Batches - Authenticated', () => {
     await page.goto('/tasks/batches/');
 
     // Should have a link to create task batch from classification
-    await expect(
-      page.locator('a:has-text("Create from Classification")')
-    ).toBeVisible();
+    await expect(page.locator('a:has-text("Create from Classification")')).toBeVisible();
   });
 
   test('has download completed batches button', async ({ page }) => {
     await page.goto('/tasks/batches/');
 
     // Should have a download button
-    await expect(
-      page.locator('a:has-text("Download Completed Batches")')
-    ).toBeVisible();
+    await expect(page.locator('a:has-text("Download Completed Batches")')).toBeVisible();
   });
 
   test('has project filter dropdown', async ({ page }) => {
@@ -126,9 +110,7 @@ test.describe('Task Batches - Authenticated', () => {
     await expect(page.locator('#project-filter')).toBeVisible();
   });
 
-  test('create from classification link navigates correctly', async ({
-    page,
-  }) => {
+  test('create from classification link navigates correctly', async ({ page }) => {
     await page.goto('/tasks/batches/');
 
     await page.click('a:has-text("Create from Classification")');
@@ -189,9 +171,7 @@ test.describe('Task Batch Detail - Authenticated', () => {
   });
 
   // Skip: Requires a task batch
-  test.skip('annotate tasks button navigates to annotation', async ({
-    page,
-  }) => {
+  test.skip('annotate tasks button navigates to annotation', async ({ page }) => {
     // This test requires:
     // - At least one task batch with tasks
 
@@ -217,9 +197,7 @@ test.describe('Task Batch Detail - Authenticated', () => {
   });
 
   // Skip: Requires a task batch
-  test.skip('delete batch button shows confirmation modal', async ({
-    page,
-  }) => {
+  test.skip('delete batch button shows confirmation modal', async ({ page }) => {
     // This test requires:
     // - At least one task batch
 
@@ -297,7 +275,7 @@ test.describe('Task Annotation Interface - Authenticated', () => {
     await page.goto('/tasks/annotate/1/');
 
     // Should show task metadata in sidebar
-    await expect(page.locator('text=Species:')).toBeVisible();
+    await expect(page.locator('text=Label Scheme:')).toBeVisible();
     await expect(page.locator('text=Recording:')).toBeVisible();
     await expect(page.locator('text=Segment:')).toBeVisible();
   });
@@ -373,9 +351,7 @@ test.describe('Task Annotation Interface - Authenticated', () => {
   });
 
   // Skip: Requires a task fixture
-  test.skip('selecting call type and submitting marks task done', async ({
-    page,
-  }) => {
+  test.skip('selecting call type and submitting marks task done', async ({ page }) => {
     // This test requires:
     // - At least one task that is not yet done
 
@@ -406,9 +382,7 @@ test.describe('Task Navigation - Authenticated', () => {
 
     // Should redirect to annotation page or show no tasks message
     const url = page.url();
-    expect(
-      url.includes('/tasks/annotate/') || url.includes('/tasks/batches/')
-    ).toBe(true);
+    expect(url.includes('/tasks/annotate/') || url.includes('/tasks/batches/')).toBe(true);
   });
 
   // Skip: Requires task fixtures
@@ -423,9 +397,7 @@ test.describe('Task Navigation - Authenticated', () => {
   });
 
   // Skip: Requires task fixtures
-  test.skip('annotate batch redirects to first task in batch', async ({
-    page,
-  }) => {
+  test.skip('annotate batch redirects to first task in batch', async ({ page }) => {
     // This test requires:
     // - At least one task batch with tasks
 
@@ -436,9 +408,7 @@ test.describe('Task Navigation - Authenticated', () => {
   });
 
   // Skip: Requires task fixtures
-  test.skip('skip to next batch navigates to different batch', async ({
-    page,
-  }) => {
+  test.skip('skip to next batch navigates to different batch', async ({ page }) => {
     // This test requires:
     // - At least two task batches with tasks
 

@@ -117,10 +117,10 @@ def get_pending_runs_for_species(species, user_profile, lock_for_processing=Fals
     Returns:
         QuerySet of ClassificationRun objects
     """
-    from django.db.models import Exists, OuterRef
+    from django.db.models import Exists, OuterRef, Q
 
     base_query = ClassificationRun.objects.filter(
-        segmentation__recording__species=species,
+        Q(label_scheme=species) | Q(label_scheme__isnull=True, segmentation__recording__species=species),
         status="completed",
     )
 
@@ -153,27 +153,55 @@ def create_task_batches_for_species_view(request):
 
     project_id = request.GET.get("project")
 
-    # Get all species with completed classification runs
+    from django.db.models import Q
+
+    # Get all label schemes with completed classification runs
     if profile.group and profile.is_current_group_admin:
-        query = Species.objects.filter(
-            recordings__segmentations__classification_runs__status="completed", recordings__group=profile.group
+        run_filter = Q(
+            scheme_classification_runs__status="completed",
+            scheme_classification_runs__segmentation__recording__group=profile.group,
+        ) | Q(
+            recordings__segmentations__classification_runs__status="completed",
+            recordings__group=profile.group,
         )
         if project_id:
             try:
-                query = query.filter(recordings__project_id=int(project_id))
+                pid = int(project_id)
+                run_filter = Q(
+                    scheme_classification_runs__status="completed",
+                    scheme_classification_runs__segmentation__recording__group=profile.group,
+                    scheme_classification_runs__segmentation__recording__project_id=pid,
+                ) | Q(
+                    recordings__segmentations__classification_runs__status="completed",
+                    recordings__group=profile.group,
+                    recordings__project_id=pid,
+                )
             except (ValueError, TypeError):
                 pass
-        species_list = query.distinct()
+        species_list = Species.objects.filter(run_filter).distinct()
     else:
-        query = Species.objects.filter(
-            recordings__segmentations__classification_runs__status="completed", recordings__created_by=request.user
+        run_filter = Q(
+            scheme_classification_runs__status="completed",
+            scheme_classification_runs__segmentation__recording__created_by=request.user,
+        ) | Q(
+            recordings__segmentations__classification_runs__status="completed",
+            recordings__created_by=request.user,
         )
         if project_id:
             try:
-                query = query.filter(recordings__project_id=int(project_id))
+                pid = int(project_id)
+                run_filter = Q(
+                    scheme_classification_runs__status="completed",
+                    scheme_classification_runs__segmentation__recording__created_by=request.user,
+                    scheme_classification_runs__segmentation__recording__project_id=pid,
+                ) | Q(
+                    recordings__segmentations__classification_runs__status="completed",
+                    recordings__created_by=request.user,
+                    recordings__project_id=pid,
+                )
             except (ValueError, TypeError):
                 pass
-        species_list = query.distinct()
+        species_list = Species.objects.filter(run_filter).distinct()
 
     items = []
     for species in species_list:

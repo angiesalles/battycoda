@@ -143,34 +143,15 @@ def get_segments_features(segmentation_id, feature_method="mfcc", feature_params
 
 
 def get_project_segments_features(
-    project_id, species_id, feature_method="mfcc", feature_params=None, batch_size=500, progress_callback=None
+    project_id, species_id=None, feature_method="mfcc", feature_params=None, batch_size=500, progress_callback=None
 ):
     """
-    Extract features from ALL segments across ALL recordings in a project.
-
-    IMPORTANT:
-    - Filters by species (required parameter to avoid mixing different species)
-    - Resamples all audio to 22050 Hz for feature comparability across recordings
-
-    Args:
-        project_id: ID of the project
-        species_id: ID of the species to include (required)
-        feature_method: Method to use for feature extraction
-        feature_params: Parameters for feature extraction
-        batch_size: Number of segments to process before garbage collection
-        progress_callback: Optional callback function(processed, total) for progress updates
-
-    Returns:
-        segment_ids: List of segment IDs that were successfully processed
-        features: Matrix of features (n_segments x n_features)
-        segment_metadata: Dict mapping segment_id -> {recording_id, recording_name, segmentation_id}
-        skipped_recordings: List of recording names that were skipped (no completed segmentation)
-        failed_segments: List of (segment_id, recording_name, error_message) tuples for failures
+    Extract features from ALL segments across recordings in a project.
+    When species_id is None, includes all recordings in the project (including Unknown/Mixed audio).
     """
     project = Project.objects.get(id=project_id)
 
-    # Filter recordings by species
-    recordings = project.recordings.filter(species_id=species_id)
+    recordings = project.recordings.filter(species_id=species_id) if species_id else project.recordings.all()
 
     all_segment_ids = []
     all_features = []
@@ -178,13 +159,12 @@ def get_project_segments_features(
     skipped_recordings = []
     failed_segments = []
 
-    # Count total segments first (for progress reporting)
     total_segments = Segment.objects.filter(
         segmentation__recording__in=recordings, segmentation__status="completed"
     ).count()
 
     if total_segments == 0:
-        raise ValueError(f"No completed segmentations found in project '{project.name}' for the selected species.")
+        raise ValueError(f"No completed segmentations found in project '{project.name}'.")
 
     processed = 0
     logger.info(f"Starting project feature extraction: {recordings.count()} recordings, {total_segments} segments")

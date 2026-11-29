@@ -42,11 +42,14 @@ Generates a new API key for the user (requires existing valid API key).
 
 ### 2. Data Listing
 
-#### List Species
+#### List Species / Label Schemes
 ```
 GET /simple-api/species/?api_key={api_key}
+GET /simple-api/label-schemes/?api_key={api_key}
 ```
-Returns all species available to the user's group.
+Returns all label schemes (single-species call repertoires, multi-species ID sets, sex schemes, or custom schemes) available to the user's group. Both `/species/` and `/label-schemes/` return `species` and `label_schemes` arrays with `dimension`, `axis_label`, `subject_taxon`, and `labels` (`call_types`).
+Optional parameters:
+- `dimension`: Filter schemes by dimension (`call_type`, `species_id`, `sex`, `individual`, `behavior`, `syllable`, `custom`)
 
 #### List Projects
 ```
@@ -95,10 +98,11 @@ Uploads a new audio recording with optional pickle segmentation data.
 
 **Required Parameters:**
 - `name`: Recording name
-- `species_id`: Species ID
 - `wav_file`: WAV file upload
 
 **Optional Parameters:**
+- `species_id` (or `label_scheme_id`): Label Scheme / Species ID (omit for unknown or multi-species field recordings; sets `recording_scope="unknown_or_mixed"`)
+- `subject_taxon`: Optional known taxonomic subject string
 - `project_id`: Project ID
 - `description`: Recording description
 - `location`: Recording location
@@ -170,6 +174,9 @@ Starts classification on a specific segmentation.
 
 **Optional Parameters:**
 - `name`: Custom name for the classification run
+- `filter_scheme_id`: Restrict classification to segments with an applied `SegmentLabel` in this upstream scheme (cascaded classification)
+- `filter_label`: Restrict to segments matching this label text (or comma-separated list) in `filter_scheme_id`
+- `filter_min_confidence`: Minimum `SegmentLabel` confidence (`0`–`1`) for cascaded subset filtering
 
 **Response:**
 ```json
@@ -231,6 +238,28 @@ Lists classification runs and their status.
   "count": 1
 }
 ```
+
+#### Apply Classification Results to Segment Labels
+```
+POST /simple-api/classification-runs/{run_id}/apply-results/?api_key={api_key}
+```
+Explicitly resolves top predictions from a completed `ClassificationRun` into canonical `SegmentLabel` records (`provenance="ml_run"`) for the run's target `LabelScheme`. Existing human annotations (`provenance="human_task"`) are never overwritten.
+
+**Optional Parameters:**
+- `confidence_threshold`: Minimum top-label probability (`0`–`1`, default `0.0`) required to apply a prediction
+- `segment_id`: Apply to a single segment ID only
+
+#### Get Multi-Axis Segment Labels for a Recording
+```
+GET /simple-api/recordings/{recording_id}/segment-labels/?api_key={api_key}
+```
+Returns all segments in a recording together with their resolved `SegmentLabel` entries across every `LabelScheme` (`scheme_id`, `scheme_name`, `dimension`, `axis_label`, `label`, `confidence`, `provenance`).
+
+#### Export Wide Multi-Axis Segments CSV for a Project
+```
+GET /simple-api/projects/{project_id}/export-segments/?api_key={api_key}
+```
+Streams a wide CSV (`text/csv`) with one row per segment and dynamic `<Axis>`, `<Axis> Confidence`, and `<Axis> Source` columns across every `LabelScheme` present on the project's segments.
 
 #### Create Task Batch
 ```

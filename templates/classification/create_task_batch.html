@@ -75,7 +75,8 @@
                                         <span class="badge bg-warning">{{ run.status|title }}</span>
                                         {% endif %}
                                     </p>
-                                    <p><strong>Species:</strong> {{ recording.species.name }}</p>
+                                    <p><strong>Label Scheme:</strong> {{ run.effective_label_scheme.name|default:recording.species_display }} <span class="badge bg-secondary">{{ run.effective_label_scheme.effective_axis_label|default:"Label" }}</span></p>
+                                    <p><strong>Recording Subject:</strong> {{ recording.species_display }}</p>
                                     <p><strong>Project:</strong> {{ recording.project.name }}</p>
                                 </div>
                             </div>

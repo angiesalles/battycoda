@@ -19,6 +19,11 @@ from . import (
 urlpatterns = [
     path("recordings/", views_recording_list.recording_list_view, name="recording_list"),
     path("recordings/<int:recording_id>/", views_recording_list.recording_detail_view, name="recording_detail"),
+    path(
+        "recordings/<int:recording_id>/export-segments/",
+        views_recording_list.export_recording_segments_csv_view,
+        name="export_recording_segments_csv",
+    ),
     path("recordings/create/", views_recording_crud.create_recording_view, name="create_recording"),
     path("recordings/<int:recording_id>/edit/", views_recording_crud.edit_recording_view, name="edit_recording"),
     path("recordings/<int:recording_id>/delete/", views_recording_crud.delete_recording_view, name="delete_recording"),

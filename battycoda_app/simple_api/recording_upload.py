@@ -172,31 +172,33 @@ def upload_recording(request):
         )
 
     try:
-        # Get and validate required fields
+        # Get and validate required fields (species_id / label_scheme_id is optional for unknown/mixed audio)
         name = request.POST.get("name")
-        species_id = request.POST.get("species_id")
+        raw_species_id = request.POST.get("species_id") or request.POST.get("label_scheme_id")
         wav_file = request.FILES.get("wav_file")
         pickle_file = request.FILES.get("pickle_file")  # Optional segmentation data
 
-        if not all([name, species_id, wav_file]):
+        if not all([name, wav_file]):
             return JsonResponse(
-                {"success": False, "error": "Missing required fields: name, species_id, wav_file"}, status=400
+                {"success": False, "error": "Missing required fields: name, wav_file"}, status=400
             )
-
-        species_id = safe_int(species_id)
-        if species_id is None:
-            return JsonResponse({"success": False, "error": "species_id must be a valid integer"}, status=400)
 
         # Get optional fields
         description = request.POST.get("description", "")
         location = request.POST.get("location", "")
         project_id = request.POST.get("project_id")
         recorded_date = request.POST.get("recorded_date")  # YYYY-MM-DD format
+        subject_taxon = (request.POST.get("subject_taxon") or "").strip()
 
-        # Validate species
-        species, error = _get_species_for_user(species_id, user)
-        if error:
-            return error
+        # Validate species / label scheme if provided
+        species = None
+        if raw_species_id not in (None, ""):
+            species_id = safe_int(raw_species_id)
+            if species_id is None:
+                return JsonResponse({"success": False, "error": "species_id must be a valid integer"}, status=400)
+            species, error = _get_species_for_user(species_id, user)
+            if error:
+                return error
 
         # Validate project if provided
         project = None
@@ -252,6 +254,7 @@ def upload_recording(request):
                     location=location,
                     recorded_date=parsed_date,
                     species=species,
+                    subject_taxon=subject_taxon,
                     project=project,
                     group=user.profile.group,
                     created_by=user,
@@ -271,7 +274,10 @@ def upload_recording(request):
                     "id": recording.id,
                     "name": recording.name,
                     "duration": recording.duration,
-                    "species_name": recording.species.name,
+                    "species_name": recording.species.name if recording.species else None,
+                    "species_id": recording.species_id,
+                    "recording_scope": recording.recording_scope,
+                    "subject_taxon": recording.subject_taxon,
                     "project_name": recording.project.name if recording.project else None,
                     "created_at": recording.created_at.isoformat(),
                 },

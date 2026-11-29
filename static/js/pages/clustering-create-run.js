@@ -71,18 +71,30 @@ function initClusteringCreateRun() {
 
     const url = buildProjectSegmentsUrl(projectSegmentsUrlBase, projectId);
     $.get(url, function (data) {
-      // Show species selector if multiple species
-      if (data.species && data.species.length > 1) {
+      const hasUnknown = (data.unknown_recording_count || 0) > 0;
+      const speciesCount = data.species ? data.species.length : 0;
+
+      if (speciesCount > 1 || (speciesCount >= 1 && hasUnknown)) {
         $('#species_group').slideDown(300);
-        $('#species').attr('required', true);
+        $('#species').attr('required', false);
+        $('#species')
+          .empty()
+          .append(
+            `<option value="all">All Recordings in Project (${data.total_recordings} recordings, ${data.segment_count} segments)</option>`
+          );
         data.species.forEach(function (s) {
           $('#species').append(
             `<option value="${s.id}">${s.name} (${s.recording_count} recordings, ${s.segment_count} segments)</option>`
           );
         });
-        // Don't show info yet - wait for species selection
-      } else if (data.species && data.species.length === 1) {
-        // Single species - auto-select and show info
+        $('#project_species_name').text('All Recordings in Project');
+        $('#project_recording_count').text(data.total_recordings);
+        $('#project_segment_count').text(data.segment_count);
+        $('#project_info').slideDown(300);
+        if (data.segment_count > 5000) {
+          $('#project_warning').slideDown(300);
+        }
+      } else if (speciesCount === 1 && !hasUnknown) {
         $('#species_group').hide();
         $('#species').attr('required', false);
         $('#project_species_name').text(data.species[0].name);
@@ -91,6 +103,16 @@ function initClusteringCreateRun() {
         $('#project_info').slideDown(300);
 
         if (data.species[0].segment_count > 5000) {
+          $('#project_warning').slideDown(300);
+        }
+      } else {
+        $('#species_group').hide();
+        $('#species').attr('required', false);
+        $('#project_species_name').text('Unknown / Multi-Species Recordings');
+        $('#project_recording_count').text(data.total_recordings || 0);
+        $('#project_segment_count').text(data.segment_count || 0);
+        $('#project_info').slideDown(300);
+        if ((data.segment_count || 0) > 5000) {
           $('#project_warning').slideDown(300);
         }
       }
@@ -113,7 +135,8 @@ function initClusteringCreateRun() {
       return;
     }
 
-    const url = buildProjectSegmentsUrl(projectSegmentsUrlBase, projectId) + '?species=' + speciesId;
+    const url =
+      buildProjectSegmentsUrl(projectSegmentsUrlBase, projectId) + '?species=' + speciesId;
     $.get(url, function (data) {
       $('#project_species_name').text(data.species_name);
       $('#project_recording_count').text(data.recording_count);

@@ -74,7 +74,7 @@ class BatchUploadViewTest(BattycodaTestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertFalse(data["success"])
-        self.assertIn("species", data["error"])
+        self.assertIn("project", data["error"])
 
     def test_ajax_post_with_corrupt_zip_returns_json_error(self):
         """An AJAX POST with an unreadable ZIP should get a JSON error"""

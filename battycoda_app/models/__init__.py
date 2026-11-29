@@ -17,9 +17,17 @@ via migration 0014_auto_20250716_1838.py to prevent duplicate email addresses.
 All code that queries users by email should handle the uniqueness properly.
 """
 
-from .classification import CallProbability, ClassificationResult, ClassificationRun, Classifier, ClassifierTrainingJob
+from .classification import (
+    CallProbability,
+    ClassificationResult,
+    ClassificationRun,
+    Classifier,
+    ClassifierTrainingJob,
+    SegmentLabel,
+    upsert_segment_label,
+)
 from .notification import UserNotification as Notification
-from .organization import Call, Project, Species
+from .organization import Call, Label, LabelScheme, Project, Species
 from .recording import Recording
 from .segmentation import Segment, Segmentation, SegmentationAlgorithm
 from .spectrogram import SpectrogramJob

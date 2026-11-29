@@ -78,11 +78,9 @@ class BaseClusteringRunner:
         feature_params = self.clustering_run.feature_parameters
 
         if self.clustering_run.scope == "project":
-            # Project-level clustering
+            # Project-level clustering (species filter is optional for unknown/multi-species projects)
             if not self.clustering_run.project:
                 raise ValueError("Project is required for project-level clustering")
-            if not self.clustering_run.species:
-                raise ValueError("Species is required for project-level clustering")
 
             self._update_progress(15, message="Extracting features from project...")
 
@@ -92,7 +90,7 @@ class BaseClusteringRunner:
 
             segment_ids, features, segment_metadata, skipped, failed = get_project_segments_features(
                 self.clustering_run.project.id,
-                self.clustering_run.species.id,
+                self.clustering_run.species_id,
                 feature_method,
                 feature_params,
                 batch_size=self.clustering_run.batch_size,

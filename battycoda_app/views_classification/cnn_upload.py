@@ -151,6 +151,9 @@ def upload_cnn_classifier_view(request):
                 "class_names": class_names,
                 "species_id": species.id,
                 "species_name": species.name,
+                "label_scheme_id": species.id,
+                "dimension": species.dimension,
+                "axis_label": species.effective_axis_label,
                 "original_filename": keras_upload.name,
             }
             save_sidecar_metadata(dest_path, sidecar_metadata)

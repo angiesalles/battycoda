@@ -8,6 +8,7 @@
     
     <div style="margin-bottom: 20px;">
         <a href="{% url 'battycoda_app:edit_project' project.id %}" class="button">Edit Project</a>
+        <a href="{% url 'battycoda_app:export_project_segments_csv' project.id %}" class="button" style="margin-left: 10px;">Export Multi-Axis Segment CSV</a>
         <a href="{% url 'battycoda_app:project_list' %}" class="button" style="margin-left: 10px;">Back to Projects List</a>
     </div>
     

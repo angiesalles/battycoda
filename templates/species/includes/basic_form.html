@@ -1,7 +1,7 @@
 <div style="margin-bottom: 15px;">
-    <label for="id_name" style="display: block; margin-bottom: 5px;">Name: <span style="color: #e57373;">*</span></label>
+    <label for="id_name" style="display: block; margin-bottom: 5px;">Scheme Name: <span style="color: #e57373;">*</span></label>
     {{ form.name }}
-    <p style="font-size: 0.8em; margin-top: 3px; color: #999;">Species name must be unique within your group</p>
+    <p style="font-size: 0.8em; margin-top: 3px; color: #999;">Label scheme name must be unique within your group (e.g., "Carollia Call Types", "Belize Bat Species", "Rousettus Sex")</p>
     <div id="name-error-field" style="color: #e57373; margin-top: 5px; display: none;"></div>
     {% if form.name.errors %}
     <div style="color: #e57373; margin-top: 5px;">
@@ -10,6 +10,22 @@
         {% endfor %}
     </div>
     {% endif %}
+</div>
+
+<div class="row mb-3">
+    <div class="col-md-4 mb-2">
+        <label for="id_dimension" class="form-label">Scheme Category:</label>
+        {{ form.dimension }}
+    </div>
+    <div class="col-md-4 mb-2">
+        <label for="id_axis_label" class="form-label">Label Heading / Axis Name:</label>
+        {{ form.axis_label }}
+        <small class="text-muted d-block mt-1">Shown on buttons & CSV columns (e.g. Species, Call Type, Sex)</small>
+    </div>
+    <div class="col-md-4 mb-2">
+        <label for="id_subject_taxon" class="form-label">Organism / Subject Taxon (Optional):</label>
+        {{ form.subject_taxon }}
+    </div>
 </div>
 
 <div style="margin-bottom: 15px;">

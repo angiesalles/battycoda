@@ -16,7 +16,7 @@ from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from battycoda_app.audio.task_modules.base import extract_audio_segment
-from battycoda_app.models.classification import CallProbability, ClassificationResult, ClassificationRun
+from battycoda_app.models.classification import CallProbability, ClassificationResult, ClassificationRun, SegmentLabel
 from battycoda_app.models.organization import Call
 
 logger = logging.getLogger(__name__)
@@ -37,8 +37,13 @@ def classification_run_detail_view(request, run_id):
     # Get results with segment ordering
     results_query = ClassificationResult.objects.filter(classification_run=run).order_by("segment__onset")
 
-    # Get all call types for this species to use as table headers
-    call_types = Call.objects.filter(species=run.segmentation.recording.species).order_by("short_name")
+    # Get all labels for this run's target LabelScheme to use as table headers
+    target_scheme = run.effective_label_scheme
+    call_types = (
+        Call.objects.filter(species=target_scheme).select_related("linked_scheme").order_by("display_order", "short_name")
+        if target_scheme
+        else Call.objects.none()
+    )
 
     # Add pagination
     page_size = 50  # Show 50 results per page
@@ -46,28 +51,63 @@ def classification_run_detail_view(request, run_id):
     page_number = request.GET.get("page", 1)
     page_obj = paginator.get_page(page_number)
 
+    # Map existing SegmentLabels for this scheme on the current page's segments
+    page_segment_ids = [r.segment_id for r in page_obj]
+    applied_map = {}
+    if target_scheme and page_segment_ids:
+        for sl in SegmentLabel.objects.filter(scheme=target_scheme, segment_id__in=page_segment_ids):
+            applied_map[sl.segment_id] = sl
+
     # Prepare the data for rendering
     results_with_probabilities = []
     for result in page_obj:
-        # Get all probabilities for this result
         probabilities = CallProbability.objects.filter(classification_result=result)
-
-        # Create a dictionary mapping call type ID to probability
         prob_dict = {prob.call_id: prob.probability for prob in probabilities}
-
-        # For each call type, get the probability (or None if not available)
-        # None indicates this call type was added after the classification was run
         call_probs = []
         for call in call_types:
             call_probs.append({"call": call, "probability": prob_dict.get(call.id)})
 
-        # Add to results
-        results_with_probabilities.append({"result": result, "segment": result.segment, "probabilities": call_probs})
+        results_with_probabilities.append(
+            {
+                "result": result,
+                "segment": result.segment,
+                "probabilities": call_probs,
+                "segment_label": applied_map.get(result.segment_id),
+            }
+        )
+
+    applied_total = (
+        SegmentLabel.objects.filter(scheme=target_scheme, segment__segmentation=run.segmentation).count()
+        if target_scheme
+        else 0
+    )
+    cascade_labels = []
+    if target_scheme and applied_total > 0:
+        from django.db.models import Count
+
+        counts_by_label = dict(
+            SegmentLabel.objects.filter(scheme=target_scheme, segment__segmentation=run.segmentation)
+            .values("label_text")
+            .annotate(cnt=Count("id"))
+            .values_list("label_text", "cnt")
+        )
+        linked_by_short = {c.short_name: c.linked_scheme for c in call_types if c.linked_scheme_id}
+        for lbl_text, cnt in sorted(counts_by_label.items()):
+            cascade_labels.append(
+                {
+                    "label_text": lbl_text,
+                    "count": cnt,
+                    "linked_scheme": linked_by_short.get(lbl_text),
+                }
+            )
 
     context = {
         "run": run,
+        "target_scheme": target_scheme,
         "call_types": call_types,
         "results": results_with_probabilities,
+        "applied_total": applied_total,
+        "cascade_labels": cascade_labels,
         "page_obj": page_obj,
         "paginator": paginator,
     }

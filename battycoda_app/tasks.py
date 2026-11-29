@@ -471,10 +471,10 @@ def create_task_batches_for_species_task(species_id, user_id, group_id, batch_pr
     errors = []
 
     # Get pending runs using the same logic as the view
-    from django.db.models import Exists, OuterRef
+    from django.db.models import Exists, OuterRef, Q
 
     base_query = ClassificationRun.objects.filter(
-        segmentation__recording__species=species,
+        Q(label_scheme=species) | Q(label_scheme__isnull=True, segmentation__recording__species=species),
         status="completed",
     )
 

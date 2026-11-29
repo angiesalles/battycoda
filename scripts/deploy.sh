@@ -139,10 +139,10 @@ else
     log_warn "Source maps will be generated but not uploaded to Sentry"
 fi
 
-# Step 1: Install npm dependencies
+# Step 1: Install npm dependencies (include devDependencies such as Vite while NODE_ENV=production)
 if [ "$SKIP_NPM" = false ]; then
-    log_info "Installing npm dependencies (npm ci)..."
-    npm ci
+    log_info "Installing npm dependencies (npm ci --include=dev)..."
+    npm ci --include=dev
 else
     log_info "Skipping npm install (--skip-npm specified)"
 fi

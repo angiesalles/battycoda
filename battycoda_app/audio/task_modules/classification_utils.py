@@ -55,26 +55,56 @@ def check_r_server_connection(service_url=R_SERVER_URL):
 
 
 def get_call_types(species):
-    """Get all call types for a species."""
+    """Get all label options (Call objects) for a LabelScheme / Species."""
     from ...models.organization import Call
+
+    if not species:
+        return None, "No target label scheme configured for this classification run"
 
     calls = Call.objects.filter(species=species)
     if not calls:
-        return None, "No call types found for this species"
+        return None, f"No labels found in scheme '{species.name}'"
     return calls, None
 
 
-def get_segments(recording, segmentation=None):
-    """Get all segments for a recording or segmentation."""
+def get_segments(recording, segmentation=None, segment_filter=None):
+    """Get segments for a recording or segmentation, optionally restricted by a SegmentLabel filter."""
+    from django.db import models
+
     from ...models import Segment
+    from ...models.classification import SegmentLabel
 
     if segmentation:
         segments = Segment.objects.filter(segmentation=segmentation)
     else:
         segments = Segment.objects.filter(recording=recording)
 
-    if not segments:
+    if not segments.exists():
         return None, "No segments found in recording"
+
+    if segment_filter and isinstance(segment_filter, dict):
+        filter_scheme_id = segment_filter.get("filter_scheme_id")
+        include_labels = segment_filter.get("include_labels") or []
+        min_confidence = segment_filter.get("min_confidence")
+
+        if filter_scheme_id:
+            sl_qs = SegmentLabel.objects.filter(scheme_id=int(filter_scheme_id))
+            if include_labels:
+                if isinstance(include_labels, str):
+                    include_labels = [x.strip() for x in include_labels.split(",") if x.strip()]
+                sl_qs = sl_qs.filter(label_text__in=include_labels)
+            if min_confidence is not None:
+                sl_qs = sl_qs.filter(
+                    models.Q(provenance="human_task") | models.Q(confidence__gte=float(min_confidence))
+                )
+            segments = segments.filter(id__in=sl_qs.values_list("segment_id", flat=True))
+            if not segments.exists():
+                return (
+                    None,
+                    "No segments matched the selected label filter "
+                    "(apply results or complete review tasks on the upstream run first)",
+                )
+
     return segments, None
 
 

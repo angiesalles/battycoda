@@ -3,7 +3,6 @@ Utility functions for species management.
 """
 
 import os
-import time
 
 from django.core.files import File
 
@@ -41,8 +40,7 @@ def setup_system_species():
 
 
 def import_default_species(user):
-    """Import default species for a new user's group
-    For each new user, only Saccopteryx bilineata is created for their group
+    """Import default species for a new user's group when not already system-wide.
 
     Args:
         user: The User object to import species for
@@ -51,8 +49,6 @@ def import_default_species(user):
         list: List of created Species objects
     """
     from battycoda_app.models.organization import Call, Species
-
-    time.sleep(1)
 
     group = user.profile.group
     if not group:
@@ -64,9 +60,14 @@ def import_default_species(user):
 
     species_name = "Saccopteryx bilineata"
 
+    # Skip per-group duplication when Saccopteryx bilineata is already a system-wide scheme
+    if Species.objects.filter(name=species_name, is_system=True).exists():
+        return []
+
     if not Species.objects.filter(name=species_name, group=group).exists():
         species = Species.objects.create(
             name=species_name,
+            subject_taxon=species_name,
             description="Saccopteryx bilineata, known as the greater sac-winged bat, is a bat species in the family Emballonuridae. Figure and call types from Christian C. Voigt, Oliver Behr, Barbara Caspers, Otto von Helversen, Mirjam Knörnschild, Frieder Mayer, Martina Nagy, Songs, Scents, and Senses: Sexual Selection in the Greater Sac-Winged Bat, Saccopteryx bilineata, Journal of Mammalogy, Volume 89, Issue 6, 16 December 2008, Pages 1401–1410, https://doi.org/10.1644/08-MAMM-S-060.1",
             created_by=user,
             group=group,

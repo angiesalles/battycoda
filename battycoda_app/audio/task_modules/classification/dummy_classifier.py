@@ -30,12 +30,16 @@ def run_dummy_classifier(self, classification_run_id):
         update_classification_run_status(classification_run, "in_progress", progress=0)
 
         recording = classification_run.segmentation.recording
-        segments, seg_error = get_segments(recording, classification_run.segmentation)
+        segments, seg_error = get_segments(
+            recording,
+            classification_run.segmentation,
+            segment_filter=classification_run.segment_filter,
+        )
         if not segments:
             update_classification_run_status(classification_run, "failed", seg_error)
             return {"status": "error", "message": seg_error}
 
-        calls, call_error = get_call_types(recording.species)
+        calls, call_error = get_call_types(classification_run.effective_label_scheme)
         if not calls:
             update_classification_run_status(classification_run, "failed", call_error)
             return {"status": "error", "message": call_error}

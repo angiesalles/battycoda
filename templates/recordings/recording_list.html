@@ -103,7 +103,13 @@
         </span>
     {% endif %}
 </td>
-<td>{{ item.species.name }}</td>
+<td>
+    {% if item.species %}
+        {{ item.species.name }}
+    {% else %}
+        <span class="badge bg-secondary">Unknown / Mixed</span>
+    {% endif %}
+</td>
 <td>{{ item.duration|default:"Unknown"|floatformat:2 }} sec</td>
 <td>{{ item.sample_rate|default:"Unknown" }} Hz</td>
 <td data-utc-date="{{ item.created_at|date:'c' }}" data-date-format="datetime">{{ item.created_at|date:"M d, Y H:i" }}</td>

@@ -16,20 +16,24 @@ def create_tasks_for_species_view(request, species_id):
     species = get_object_or_404(Species, id=species_id)
     profile = request.user.profile
 
+    from django.db.models import Q
+
+    scheme_q = Q(label_scheme=species) | Q(label_scheme__isnull=True, segmentation__recording__species=species)
+
     # Check permissions
     if profile.group and profile.is_current_group_admin:
         if not ClassificationRun.objects.filter(
-            segmentation__recording__species=species, segmentation__recording__group=profile.group, status="completed"
+            scheme_q, segmentation__recording__group=profile.group, status="completed"
         ).exists():
-            messages.error(request, "No completed classification runs for this species in your group.")
+            messages.error(request, "No completed classification runs for this label scheme in your group.")
             return redirect("battycoda_app:create_task_batches_for_species")
     else:
         if not ClassificationRun.objects.filter(
-            segmentation__recording__species=species,
+            scheme_q,
             segmentation__recording__created_by=request.user,
             status="completed",
         ).exists():
-            messages.error(request, "You don't have permission to create tasks for this species.")
+            messages.error(request, "You don't have permission to create tasks for this label scheme.")
             return redirect("battycoda_app:create_task_batches_for_species")
 
     # For POST request, queue background task

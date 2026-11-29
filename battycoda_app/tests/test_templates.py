@@ -122,7 +122,7 @@ class TemplateValidationTestCase(TestCase):
         try:
             rendered = template.render(context)
             self.assertIsNotNone(rendered)
-            self.assertIn("Add New Species", rendered)
+            self.assertIn("Create Label Scheme", rendered)
             self.assertIn("call_types_json", rendered)
         except Exception as e:
             self.fail(f"Template rendering failed: {str(e)}")

@@ -7,7 +7,7 @@
     <div class="row mb-4">
         <div class="col-md-12">
             <h1 class="mb-4">Create Classification Run</h1>
-            
+
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb">
                     <li class="breadcrumb-item"><a href="{% url 'battycoda_app:classification_home' %}">Classification</a></li>
@@ -27,31 +27,30 @@
                 <div class="card-body">
                     <form method="post" action="{% url 'battycoda_app:create_classification_run' %}">
                         {% csrf_token %}
-                        
+
                         <input type="hidden" name="segmentation_id" value="{{ segmentation.id }}">
-                        
+
                         <div class="mb-3">
                             <label for="name" class="form-label">Run Name</label>
-                            <input type="text" class="form-control" 
-                                   id="name" name="name" 
-                                   placeholder="Classification Run for Segmentation #{{ segmentation.id }}" 
-                                   value="Classification Run for Segmentation #{{ segmentation.id }}">
-                            <div class="form-text text-muted">Give your classification run a descriptive name</div>
+                            <input type="text" class="form-control"
+                                   id="name" name="name"
+                                   placeholder="Classification Run for Segmentation #{{ segmentation.id }}"
+                                   value="{% if prefill_filter_label %}Cascaded Classification ({{ prefill_filter_label }}) - {% else %}Classification Run for {% endif %}Segmentation #{{ segmentation.id }}">
+                            <div class="form-text text-muted">Give your classification run a descriptive name.</div>
                         </div>
-                        
+
                         <div class="mb-3">
                             <label for="classifier_id" class="form-label">Classifier</label>
-                            <select class="form-select" 
-                                   id="classifier_id" name="classifier_id" required>
+                            <select class="form-select" id="classifier_id" name="classifier_id" required>
                                 {% for classifier in classifiers %}
-                                    <option value="{{ classifier.id }}" 
-                                    {% if default_classifier and default_classifier.id == classifier.id %}selected{% endif %}>
-                                        {% if 'knn' in classifier.name|lower %}
-                                            {{ classifier.name }} (KNN)
-                                        {% elif 'lda' in classifier.name|lower %}
-                                            {{ classifier.name }} (LDA)
+                                    <option value="{{ classifier.id }}"
+                                            data-has-scheme="{% if classifier.species %}1{% else %}0{% endif %}"
+                                            {% if default_classifier and default_classifier.id == classifier.id %}selected{% endif %}>
+                                        {% if classifier.id in recommended_ids %}★ {% endif %}{{ classifier.name }}
+                                        {% if classifier.species %}
+                                            — Scheme: {{ classifier.species.name }} ({{ classifier.species.effective_axis_label }})
                                         {% else %}
-                                            {{ classifier.name }}
+                                            — Generic / Unlabeled Pass-Through
                                         {% endif %}
                                     </option>
                                 {% empty %}
@@ -59,14 +58,60 @@
                                 {% endfor %}
                             </select>
                             <div class="form-text text-muted">
-                                Select the classifier to use. KNN and LDA are different mathematical models for classification.
-                                {% if recording_species %}
-                                    <span class="text-info">Showing only classifiers compatible with {{ recording_species.name }}.</span>
-                                {% endif %}
+                                You can run multiple classifiers across different Label Schemes (e.g., Species ID, Call Type, Caller Sex) on the same segmentation.
+                                {% if recommended_ids %}Classifiers marked with ★ match this recording's subject or scope.{% endif %}
                             </div>
                         </div>
-                        
-                        
+
+                        <div class="mb-3">
+                            <label for="target_scheme_id" class="form-label">Target Label Scheme <span class="text-muted fw-normal">(Used only for Generic / Dummy Classifier)</span></label>
+                            <select class="form-select" id="target_scheme_id" name="target_scheme_id">
+                                <option value="">Use classifier's scheme{% if recording_species %} (or default: {{ recording_species.name }}){% endif %}</option>
+                                {% for scheme in available_schemes %}
+                                    <option value="{{ scheme.id }}" {% if recording_species and recording_species.id == scheme.id %}selected{% endif %}>
+                                        {{ scheme.name }} ({{ scheme.effective_axis_label }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text text-muted">
+                                Trained classifiers automatically use their own Label Scheme. Select a scheme here when using Dummy Classifier on an Unknown / Mixed recording.
+                            </div>
+                        </div>
+
+                        {% if existing_filter_schemes or prefill_filter_scheme_id %}
+                        <div class="card bg-light border mb-4">
+                            <div class="card-body">
+                                <h6 class="card-title mb-2"><i class="fas fa-filter me-1"></i> Optional: Cascaded Segment Filter</h6>
+                                <p class="small text-muted mb-3">
+                                    Restrict this run to segments that already have a specific label on another Label Scheme (for example, classify Call Types or Sex only on segments identified as a given species).
+                                </p>
+                                <div class="row g-3">
+                                    <div class="col-md-5">
+                                        <label for="filter_scheme_id" class="form-label small">Filter by Label Scheme</label>
+                                        <select class="form-select form-select-sm" id="filter_scheme_id" name="filter_scheme_id">
+                                            <option value="">All segments in segmentation (no filter)</option>
+                                            {% for fscheme in existing_filter_schemes %}
+                                                <option value="{{ fscheme.id }}" {% if prefill_filter_scheme_id == fscheme.id|stringformat:"s" %}selected{% endif %}>
+                                                    {{ fscheme.name }} ({{ fscheme.effective_axis_label }})
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label for="filter_labels_text" class="form-label small">Include Labels (comma-separated)</label>
+                                        <input type="text" class="form-control form-select-sm" id="filter_labels_text" name="filter_labels_text"
+                                               value="{{ prefill_filter_label }}" placeholder="e.g., Carollia perspicillata">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label for="filter_min_confidence" class="form-label small">Min Conf (0–1)</label>
+                                        <input type="number" step="0.05" min="0" max="1" class="form-control form-control-sm"
+                                               id="filter_min_confidence" name="filter_min_confidence" placeholder="0.70">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endif %}
+
                         <div class="mb-4">
                             <h5>Segmentation Information</h5>
                             <table class="table">
@@ -79,8 +124,8 @@
                                     </td>
                                 </tr>
                                 <tr>
-                                    <th>Species</th>
-                                    <td>{{ segmentation.recording.species.name }}</td>
+                                    <th>Default Scheme / Subject</th>
+                                    <td>{{ segmentation.recording.species_display }}</td>
                                 </tr>
                                 <tr>
                                     <th>WAV File</th>
@@ -88,7 +133,7 @@
                                 </tr>
                                 <tr>
                                     <th>Segment Count</th>
-                                    <td>{{ segmentation.recording.segments.count }}</td>
+                                    <td>{{ segmentation.segments.count }}</td>
                                 </tr>
                                 {% if segmentation.manually_edited %}
                                 <tr>
@@ -98,7 +143,7 @@
                                 {% endif %}
                             </table>
                         </div>
-                        
+
                         <div class="text-end">
                             <a href="{% url 'battycoda_app:segmentation_detail' segmentation_id=segmentation.id %}" class="btn btn-secondary me-2">
                                 Cancel

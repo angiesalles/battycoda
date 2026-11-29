@@ -115,7 +115,7 @@ class TaskBatchForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         # Set empty label for dropdowns
-        self.fields["species"].empty_label = "Select a species"
+        self.fields["species"].empty_label = "Select a label scheme"
         self.fields["project"].empty_label = "Select a project"
 
         if self.user:
@@ -159,7 +159,7 @@ class TaskForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         # Set empty label for dropdowns
-        self.fields["species"].empty_label = "Select a species"
+        self.fields["species"].empty_label = "Select a label scheme"
         self.fields["project"].empty_label = "Select a project"
 
         if user:
@@ -191,6 +191,9 @@ class SpeciesForm(forms.ModelForm):
         model = Species
         fields = [
             "name",
+            "dimension",
+            "axis_label",
+            "subject_taxon",
             "description",
             "image",
             "detail_padding_start_ms",
@@ -200,6 +203,16 @@ class SpeciesForm(forms.ModelForm):
         ]
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
+            "dimension": forms.Select(attrs={"class": "form-select"}),
+            "axis_label": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "e.g., Call Type, Species, Sex, Syllable"}
+            ),
+            "subject_taxon": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "Optional scientific/organism name (leave blank for multi-species or universal)",
+                }
+            ),
             "description": forms.Textarea(attrs={"rows": 3, "class": "form-control"}),
             "image": forms.FileInput(attrs={"class": "form-control"}),
             "detail_padding_start_ms": forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
@@ -208,6 +221,9 @@ class SpeciesForm(forms.ModelForm):
             "overview_padding_end_ms": forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
         }
         help_texts = {
+            "dimension": "What kind of question does this scheme answer?",
+            "axis_label": "Heading shown on annotation buttons and CSV export columns (can be anything you choose).",
+            "subject_taxon": "Organism this scheme applies to, if specific to one taxon.",
             "detail_padding_start_ms": "Padding in milliseconds before the call in detail view",
             "detail_padding_end_ms": "Padding in milliseconds after the call in detail view",
             "overview_padding_start_ms": "Padding in milliseconds before the call in overview",
@@ -216,14 +232,38 @@ class SpeciesForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["dimension"].required = False
+        self.fields["axis_label"].required = False
+        self.fields["subject_taxon"].required = False
         # Set initial values from model defaults for new instances
         if not self.instance.pk:
+            self.fields["dimension"].initial = Species._meta.get_field("dimension").default
+            self.fields["axis_label"].initial = Species._meta.get_field("axis_label").default
             self.fields["detail_padding_start_ms"].initial = Species._meta.get_field("detail_padding_start_ms").default
             self.fields["detail_padding_end_ms"].initial = Species._meta.get_field("detail_padding_end_ms").default
             self.fields["overview_padding_start_ms"].initial = Species._meta.get_field(
                 "overview_padding_start_ms"
             ).default
             self.fields["overview_padding_end_ms"].initial = Species._meta.get_field("overview_padding_end_ms").default
+
+    def clean_dimension(self):
+        return self.cleaned_data.get("dimension") or "call_type"
+
+    def clean_axis_label(self):
+        val = (self.cleaned_data.get("axis_label") or "").strip()
+        if val:
+            return val
+        dim_defaults = {
+            "species": "Species",
+            "call_type": "Call Type",
+            "sex": "Sex",
+            "individual": "Individual",
+            "behavior": "Behavior",
+            "age_class": "Age Class",
+            "quality": "Signal Quality",
+            "custom": "Label",
+        }
+        return dim_defaults.get(self.cleaned_data.get("dimension") or "call_type", "Call Type")
 
 
 class CallForm(forms.ModelForm):
@@ -321,8 +361,9 @@ class RecordingForm(forms.ModelForm):
         self.user = kwargs.pop("user", None)
         super().__init__(*args, **kwargs)
 
-        # Set empty label for dropdowns
-        self.fields["species"].empty_label = "Select a species"
+        # Set empty label for dropdowns; species/scheme is optional for unknown or multi-species audio
+        self.fields["species"].required = False
+        self.fields["species"].empty_label = "Unknown / Multi-Species Audio (assign later via classification)"
         self.fields["project"].empty_label = "Select a project"
 
         # Store user profile for validation

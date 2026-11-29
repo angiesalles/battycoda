@@ -9,8 +9,12 @@
         <div>
             <h1 class="h2">
                 {{ species.name }}
-                {% if species.is_system %}<span class="badge bg-secondary">System</span>{% endif %}
+                <span class="badge {{ species.dimension_badge_class }} fs-6">{{ species.effective_axis_label }}</span>
+                {% if species.is_system %}<span class="badge bg-secondary fs-6">System</span>{% endif %}
             </h1>
+            {% if species.subject_taxon %}
+            <p class="text-muted mb-0">Subject Taxon: <em>{{ species.subject_taxon }}</em> ({{ species.get_dimension_display }})</p>
+            {% endif %}
         </div>
         <div class="btn-group">
             {% if species.is_system %}

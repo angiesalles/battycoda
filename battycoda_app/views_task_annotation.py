@@ -4,6 +4,7 @@ import os
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -129,23 +130,44 @@ def task_annotation_view(request, task_id):
     # defined call types.
 
     # Get classifier probabilities for the source segment (excluding dummy classifier ID=5)
-    # Only show to the creator of the task batch to avoid biasing other annotators
+    # Scoped to this batch's classification run (or latest run matching task.species) to prevent cross-axis bleed
     classifier_probabilities = {}
     if task.source_segment and task.batch and task.batch.created_by == request.user:
         from .models.classification import ClassificationResult
 
-        # Get the most recent classification result for this segment, excluding dummy classifier
-        classification_result = (
-            ClassificationResult.objects.filter(segment=task.source_segment)
-            .exclude(classification_run__classifier_id=5)  # Exclude Dummy Classifier
-            .order_by("-created_at")
-            .first()
+        result_qs = ClassificationResult.objects.filter(segment=task.source_segment).exclude(
+            classification_run__classifier_id=5
         )
+        if task.batch.classification_run_id:
+            classification_result = result_qs.filter(classification_run_id=task.batch.classification_run_id).first()
+        else:
+            classification_result = None
+
+        if not classification_result:
+            classification_result = (
+                result_qs.filter(
+                    models.Q(classification_run__label_scheme=task.species)
+                    | models.Q(classification_run__classifier__species=task.species)
+                )
+                .order_by("-created_at")
+                .first()
+            )
 
         if classification_result:
-            # Get all probabilities for this result
-            for prob in classification_result.probabilities.all():
+            for prob in classification_result.probabilities.select_related("call"):
                 classifier_probabilities[prob.call.short_name] = prob.probability
+
+    # Resolved labels on OTHER LabelSchemes for this same segment (read-only cross-axis context!)
+    other_segment_labels = []
+    if task.source_segment_id:
+        from .models.classification import SegmentLabel
+
+        other_segment_labels = list(
+            SegmentLabel.objects.filter(segment_id=task.source_segment_id)
+            .exclude(scheme_id=task.species_id)
+            .select_related("scheme")
+            .order_by("scheme__name")
+        )
 
     # Check if HDF5 spectrogram file exists for the recording
     from .models.recording import Recording
@@ -232,6 +254,7 @@ def task_annotation_view(request, task_id):
         "username": request.user.username,
         "species": species,
         "species_obj": species_obj,  # Add the species object to the context
+        "other_segment_labels": other_segment_labels,
         "wav_path": wav_file_name,
         "full_path": full_path,
         "wav_url": wav_url,

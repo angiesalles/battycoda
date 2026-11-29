@@ -33,6 +33,11 @@ class TaskBatch(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def label_scheme(self):
+        """Alias for species (the LabelScheme whose labels apply to this batch)."""
+        return self.species
+
 
 class Task(models.Model):
     """Task model for storing bat vocalization analysis tasks."""
@@ -128,6 +133,25 @@ class Task(models.Model):
             self.status = "done"
 
         super().save(*args, **kwargs)
+
+        if self.is_done and self.source_segment_id and self.species_id and self.label:
+            from .classification import upsert_segment_label
+
+            upsert_segment_label(
+                segment_id=self.source_segment_id,
+                scheme_id=self.species_id,
+                label_text=self.label,
+                provenance="human_task",
+                confidence=1.0,
+                source_task_id=self.pk,
+                updated_by_id=self.annotated_by_id or self.created_by_id,
+                overwrite_human=True,
+            )
+
+    @property
+    def label_scheme(self):
+        """Alias for species (the LabelScheme whose labels apply to this task)."""
+        return self.species
 
     def get_sample_rate(self):
         """Get sample rate by walking the relationship chain to the recording.

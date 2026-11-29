@@ -161,13 +161,18 @@ def _finalize_upload(tus_upload):
         except Exception:
             pass
 
-    # Resolve foreign keys
-    try:
-        species = Species.objects.get(id=int(meta.get("species_id", 0)))
-    except (Species.DoesNotExist, ValueError, TypeError):
-        logger.error(f"TUS finalize: invalid species_id in upload {tus_upload.upload_id}")
-        cleanup()
-        raise UploadFinalizeError("Please choose a valid species before uploading.") from None
+    # Resolve foreign keys (species/scheme is optional for unknown or multi-species recordings)
+    raw_species_id = meta.get("species_id")
+    species = None
+    if raw_species_id not in (None, "", "0", 0):
+        try:
+            species = Species.objects.get(id=int(raw_species_id))
+        except (Species.DoesNotExist, ValueError, TypeError):
+            logger.error(f"TUS finalize: invalid species_id in upload {tus_upload.upload_id}")
+            cleanup()
+            raise UploadFinalizeError(
+                "Please choose a valid label scheme / species or leave Unknown / Multi-Species."
+            ) from None
 
     try:
         project = Project.objects.get(id=int(meta.get("project_id", 0)))

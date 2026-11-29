@@ -166,7 +166,7 @@ _prod_db_config = dj_database_url.config(
 )
 
 # Use separate test database for E2E tests to avoid polluting development data
-if DJANGO_TEST_MODE:
+if DJANGO_TEST_MODE and "sqlite" not in str(_prod_db_config.get("ENGINE", "")):
     # Test database configuration - use same credentials as production, just different database name
     DATABASES = {
         "default": {
@@ -179,8 +179,10 @@ if DJANGO_TEST_MODE:
         }
     }
 else:
-    # Use PostgreSQL exclusively - no fallbacks
+    # Use configured DATABASE_URL (PostgreSQL in production; allows explicit sqlite:// in local dev/CI)
     DATABASES = {"default": _prod_db_config}
+    if DJANGO_TEST_MODE and "sqlite" in str(_prod_db_config.get("ENGINE", "")):
+        MIGRATION_MODULES = {"battycoda_app": None}
 
 # Use custom test runner that defaults to --keepdb for faster repeat runs
 # Override with: python manage.py test --no-keepdb
@@ -295,7 +297,10 @@ os.chmod("/tmp/numba_cache", 0o755)
 os.chmod("/tmp/matplotlib_config", 0o755)
 
 # Logging Configuration
-LOG_DIR = "/var/log/battycoda"
+LOG_DIR = os.environ.get("LOG_DIR", "/var/log/battycoda")
+if not os.path.isdir(LOG_DIR) or not os.access(LOG_DIR, os.W_OK):
+    LOG_DIR = "/tmp/battycoda_logs"
+    os.makedirs(LOG_DIR, exist_ok=True)
 
 LOGGING = {
     "version": 1,

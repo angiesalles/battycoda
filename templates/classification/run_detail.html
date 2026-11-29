@@ -67,6 +67,28 @@
                                     </td>
                                 </tr>
                                 <tr>
+                                    <th>Target Label Scheme</th>
+                                    <td>
+                                        {% if target_scheme %}
+                                            <a href="{% url 'battycoda_app:species_detail' species_id=target_scheme.id %}">{{ target_scheme.name }}</a>
+                                            <span class="badge {{ target_scheme.dimension_badge_class }} ms-1">{{ target_scheme.effective_axis_label }}</span>
+                                        {% else %}
+                                            <span class="text-muted">None</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% if run.segment_filter %}
+                                <tr>
+                                    <th>Segment Filter</th>
+                                    <td>
+                                        <span class="badge bg-warning text-dark">Cascaded Subset</span>
+                                        {% if run.segment_filter.include_labels %}
+                                            <small class="ms-1">{{ run.segment_filter.include_labels|join:", " }}</small>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endif %}
+                                <tr>
                                     <th>Classifier</th>
                                     <td>
                                         {% if run.classifier %}
@@ -133,6 +155,34 @@
                             </div>
                             
                             {% if run.status == 'completed' %}
+                                <div class="mb-3 p-3 bg-light rounded border">
+                                    <h6 class="mb-2"><i class="fas fa-check-double me-1"></i> Apply Predictions to Segment Labels</h6>
+                                    <p class="small text-muted mb-2">
+                                        Explicitly commit predictions above a confidence threshold to this segmentation's canonical <strong>{{ target_scheme.effective_axis_label|default:"Label" }}</strong> ledger (existing human annotations are always preserved). Currently resolved on this scheme: <strong>{{ applied_total }}</strong> segment(s).
+                                    </p>
+                                    <form method="post" action="{% url 'battycoda_app:apply_classification_results' run_id=run.id %}" class="d-flex align-items-center gap-2">
+                                        {% csrf_token %}
+                                        <label for="apply_threshold" class="small mb-0 text-nowrap">Min Confidence:</label>
+                                        <input type="number" step="0.05" min="0" max="1" name="threshold" id="apply_threshold" value="0.70" class="form-control form-control-sm" style="width: 90px;">
+                                        <button type="submit" class="btn btn-sm btn-primary">
+                                            <i class="fas fa-check me-1"></i> Apply Results
+                                        </button>
+                                    </form>
+                                    {% if cascade_labels %}
+                                    <div class="mt-3 pt-2 border-top">
+                                        <div class="small fw-bold mb-1">Run Downstream / Cascaded Classifier on Subset:</div>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            {% for citem in cascade_labels %}
+                                            <a href="{% url 'battycoda_app:create_classification_run_for_segmentation' segmentation_id=run.segmentation.id %}?filter_scheme_id={{ target_scheme.id }}&filter_label={{ citem.label_text|urlencode }}{% if citem.linked_scheme %}&target_scheme_id={{ citem.linked_scheme.id }}{% endif %}"
+                                               class="btn btn-sm btn-outline-secondary">
+                                                <i class="fas fa-project-diagram me-1"></i> {{ citem.label_text }} ({{ citem.count }})
+                                            </a>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                </div>
+
                                 {% if run.features_file %}
                                 <div class="mb-3">
                                     <h5>Export Files</h5>

@@ -241,7 +241,7 @@ class CallModelTest(BattycodaTestCase):
         self.assertEqual(str(self.call), "Test Species - TC")
 
     def test_call_meta_options(self):
-        self.assertEqual(Call._meta.ordering, ["short_name"])
+        self.assertEqual(Call._meta.ordering, ["display_order", "short_name"])
 
 
 class ProjectModelTest(BattycodaTestCase):

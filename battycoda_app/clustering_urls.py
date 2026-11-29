@@ -16,6 +16,11 @@ urlpatterns = [
     path("clustering/run/<int:run_id>/status/", views_clustering.clustering_run_status, name="clustering_run_status"),
     path("clustering/explorer/<int:run_id>/", views_clustering.cluster_explorer, name="cluster_explorer"),
     path("clustering/mapping/<int:run_id>/", views_clustering.mapping_interface, name="map_clusters_to_calls"),
+    path(
+        "clustering/run/<int:run_id>/apply-mappings/",
+        views_clustering.apply_cluster_mappings,
+        name="apply_cluster_mappings",
+    ),
     path("clustering/export/<int:run_id>/", views_clustering.export_clusters, name="export_clusters"),
     path("clustering/export-mappings/<int:run_id>/", views_clustering.export_mappings, name="export_mappings"),
     path("clustering/get-cluster-data/", views_clustering.get_cluster_data, name="get_cluster_data"),

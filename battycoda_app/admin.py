@@ -9,6 +9,7 @@ from .models.classification import (
     ClassificationRun,
     Classifier,
     ClassifierTrainingJob,
+    SegmentLabel,
 )
 from .models.organization import Call, Project, Species
 from .models.recording import Recording
@@ -54,20 +55,36 @@ class ClassifierAdmin(admin.ModelAdmin):
 
 class CallInline(admin.TabularInline):
     model = Call
+    fk_name = "species"
     extra = 1
-    fields = ("short_name", "long_name")
+    fields = ("short_name", "long_name", "display_order", "linked_scheme")
 
 
 @admin.register(Species)
 class SpeciesAdmin(admin.ModelAdmin):
-    list_display = ("name", "is_system", "group", "created_by")
-    list_filter = ("is_system", "group")
-    search_fields = ("name", "description")
+    list_display = ("name", "dimension", "axis_label", "subject_taxon", "is_system", "group", "created_by")
+    list_filter = ("dimension", "is_system", "group")
+    search_fields = ("name", "description", "subject_taxon", "axis_label")
     inlines = [CallInline]
     readonly_fields = []  # Allow all fields to be edited, including is_system
 
     fieldsets = (
-        ("Basic Information", {"fields": ("name", "description", "image", "is_system", "group", "created_by")}),
+        (
+            "Label Scheme Information",
+            {
+                "fields": (
+                    "name",
+                    "dimension",
+                    "axis_label",
+                    "subject_taxon",
+                    "description",
+                    "image",
+                    "is_system",
+                    "group",
+                    "created_by",
+                )
+            },
+        ),
         (
             "Spectrogram Padding (milliseconds)",
             {
@@ -107,16 +124,23 @@ class ProjectAdmin(admin.ModelAdmin):
 
 @admin.register(Recording)
 class RecordingAdmin(admin.ModelAdmin):
-    list_display = ("name", "species", "project", "created_by")
-    list_filter = ("species", "project", "group")
-    search_fields = ("name", "description")
+    list_display = ("name", "species", "recording_scope", "subject_taxon", "project", "created_by")
+    list_filter = ("recording_scope", "species", "project", "group")
+    search_fields = ("name", "description", "subject_taxon")
 
 
 @admin.register(ClassificationRun)
 class ClassificationRunAdmin(admin.ModelAdmin):
-    list_display = ("name", "status", "classifier", "created_at", "created_by")
-    list_filter = ("status", "classifier", "group")
+    list_display = ("name", "status", "classifier", "label_scheme", "created_at", "created_by")
+    list_filter = ("status", "classifier", "label_scheme", "group")
     search_fields = ("name",)
+
+
+@admin.register(SegmentLabel)
+class SegmentLabelAdmin(admin.ModelAdmin):
+    list_display = ("segment", "scheme", "label_text", "confidence", "provenance", "updated_at")
+    list_filter = ("provenance", "scheme")
+    search_fields = ("label_text",)
 
 
 @admin.register(CallProbability)

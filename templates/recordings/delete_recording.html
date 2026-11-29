@@ -46,7 +46,7 @@
                         </div>
                         <div class="card-body">
                             <p><strong>Name:</strong> {{ recording.name }}</p>
-                            <p><strong>Species:</strong> {{ recording.species.name }}</p>
+                            <p><strong>Default Scheme / Species:</strong> {{ recording.species_display }}</p>
                             <p><strong>Project:</strong> {{ recording.project.name }}</p>
                             <p><strong>Created by:</strong> {{ recording.created_by.username }}</p>
                             <p><strong>Created at:</strong> {{ recording.created_at|date:"M d, Y" }}</p>

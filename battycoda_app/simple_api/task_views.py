@@ -56,6 +56,8 @@ def serialize_task_batch(batch, include_progress=True):
         "description": batch.description,
         "species_name": batch.species.name if batch.species else None,
         "species_id": batch.species.id if batch.species else None,
+        "label_scheme_id": batch.species.id if batch.species else None,
+        "axis_label": batch.species.effective_axis_label if batch.species else None,
         "project_name": batch.project.name if batch.project else None,
         "project_id": batch.project.id if batch.project else None,
         "created_by": batch.created_by.username,
@@ -137,8 +139,21 @@ def simple_create_task_batch(request, run_id):
         except ValueError as e:
             return JsonResponse({"success": False, "error": f"Invalid confidence threshold: {str(e)}"}, status=400)
 
-    # Create task batch using transaction
+    # Create task batch using transaction (target scheme comes from run, NOT recording.species)
     recording = run.segmentation.recording
+    target_scheme = run.effective_label_scheme
+    if not target_scheme:
+        return JsonResponse(
+            {"success": False, "error": "Classification run has no target Label Scheme"},
+            status=400,
+        )
+
+    existing_segment_ids = set(
+        Task.objects.filter(
+            species=target_scheme,
+            source_segment__classification_results__classification_run=run,
+        ).values_list("source_segment_id", flat=True)
+    )
 
     with transaction.atomic():
         # Create the task batch
@@ -148,7 +163,7 @@ def simple_create_task_batch(request, run_id):
             created_by=user,
             wav_file_name=recording.wav_file.name if recording.wav_file else "",
             wav_file=recording.wav_file,
-            species=recording.species,
+            species=target_scheme,
             project=recording.project,
             group=user_group,
             classification_run=run,
@@ -161,8 +176,8 @@ def simple_create_task_batch(request, run_id):
         for result in results:
             segment = result.segment
 
-            # Skip segments that already have tasks
-            if hasattr(segment, "task") and segment.task:
+            # Skip segments that already have a task for THIS LabelScheme
+            if segment.id in existing_segment_ids:
                 continue
 
             # Get the highest probability call type

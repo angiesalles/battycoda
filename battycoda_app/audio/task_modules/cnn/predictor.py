@@ -36,7 +36,8 @@ def run_cnn_classification(self, classification_run_id: int) -> dict:
 
     try:
         classification_run = ClassificationRun.objects.select_related(
-            "classifier",
+            "classifier__species",
+            "label_scheme",
             "segmentation__recording__species",
         ).get(id=classification_run_id)
 
@@ -54,12 +55,17 @@ def run_cnn_classification(self, classification_run_id: int) -> dict:
             update_classification_run_status(classification_run, "failed", msg)
             return {"status": "error", "message": msg}
 
-        segments, seg_error = get_segments(recording, classification_run.segmentation)
+        segments, seg_error = get_segments(
+            recording,
+            classification_run.segmentation,
+            segment_filter=classification_run.segment_filter,
+        )
         if not segments:
             update_classification_run_status(classification_run, "failed", seg_error)
             return {"status": "error", "message": seg_error}
 
-        calls, call_error = get_call_types(recording.species)
+        target_scheme = classification_run.effective_label_scheme
+        calls, call_error = get_call_types(target_scheme)
         if not calls:
             update_classification_run_status(classification_run, "failed", call_error)
             return {"status": "error", "message": call_error}

@@ -72,14 +72,20 @@ class Classifier(models.Model):
         help_text="Base CNN classifier that was fine-tuned to create this classifier",
     )
 
-    # Species this classifier is trained for
+    # Label scheme (generalized from species) this classifier outputs
     species = models.ForeignKey(
         Species,
-        on_delete=models.PROTECT,  # Prevent deletion of species used by a classifier
+        on_delete=models.PROTECT,  # Prevent deletion of species/scheme used by a classifier
         related_name="classifiers",
         null=True,
         blank=True,
-        help_text="Species this classifier is trained for. Once set, this cannot be changed.",
+        help_text="Label scheme whose labels this classifier predicts. Once set, this cannot be changed.",
+    )
+    expected_taxon = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        help_text="Optional organism/taxon hint for UI recommendations (advisory, does not block runs)",
     )
 
     # Admin only flag
@@ -127,6 +133,11 @@ class Classifier(models.Model):
                         "The classifier is tied to the call types of its species."
                     }
                 )
+
+    @property
+    def label_scheme(self):
+        """Alias for species (the output LabelScheme this classifier predicts)."""
+        return self.species
 
     @property
     def is_cnn(self) -> bool:
@@ -190,6 +201,19 @@ class ClassificationRun(models.Model):
         blank=True,
         help_text="The classifier algorithm used for this classification run",
     )
+    label_scheme = models.ForeignKey(
+        Species,
+        on_delete=models.PROTECT,
+        related_name="scheme_classification_runs",
+        null=True,
+        blank=True,
+        help_text="Target Label Scheme whose labels this classification run predicts",
+    )
+    segment_filter = models.JSONField(
+        blank=True,
+        null=True,
+        help_text="Optional filter restricting classification to segments matching a prior scheme/label condition",
+    )
 
     # Extends BASE_JOB_STATUS_CHOICES with "queued" for queue-based processing
     STATUS_CHOICES = (("queued", "Queued"),) + BASE_JOB_STATUS_CHOICES
@@ -205,6 +229,31 @@ class ClassificationRun(models.Model):
 
     def __str__(self):
         return f"{self.name} - {self.segmentation.recording.name}"
+
+    def save(self, *args, **kwargs):
+        """Auto-populate label_scheme from classifier or recording when omitted."""
+        if not self.label_scheme_id and kwargs.get("update_fields") is None:
+            if self.classifier_id and self.classifier and self.classifier.species_id:
+                self.label_scheme = self.classifier.species
+            elif (
+                self.segmentation_id
+                and self.segmentation
+                and self.segmentation.recording_id
+                and self.segmentation.recording.species_id
+            ):
+                self.label_scheme_id = self.segmentation.recording.species_id
+        super().save(*args, **kwargs)
+
+    @property
+    def effective_label_scheme(self):
+        """Resolve the target LabelScheme for this run, with safe fallback to classifier or recording."""
+        if self.label_scheme_id and self.label_scheme:
+            return self.label_scheme
+        if self.classifier_id and self.classifier and self.classifier.species_id:
+            return self.classifier.species
+        if self.segmentation_id and self.segmentation and self.segmentation.recording:
+            return self.segmentation.recording.species
+        return None
 
 
 class ClassificationResult(models.Model):
@@ -297,3 +346,96 @@ class ClassifierTrainingJob(models.Model):
         if self.task_batch:
             return f"{self.name} - {self.task_batch.name}"
         return self.name
+
+
+class SegmentLabel(models.Model):
+    """Canonical resolved attribution for a single Segment along one LabelScheme axis."""
+
+    PROVENANCE_CHOICES = (
+        ("human_task", "Human Annotation"),
+        ("auto_accepted", "Accepted Classifier Prediction"),
+        ("cluster_mapping", "Cluster Mapping"),
+        ("imported", "Imported Pickle/CSV"),
+    )
+
+    segment = models.ForeignKey("battycoda_app.Segment", on_delete=models.CASCADE, related_name="segment_labels")
+    scheme = models.ForeignKey(Species, on_delete=models.CASCADE, related_name="segment_labels")
+    label = models.ForeignKey(Call, on_delete=models.SET_NULL, null=True, blank=True, related_name="segment_labels")
+    label_text = models.CharField(max_length=255)
+    confidence = models.FloatField(null=True, blank=True)
+    provenance = models.CharField(max_length=24, choices=PROVENANCE_CHOICES, default="human_task")
+    source_task = models.ForeignKey(
+        "battycoda_app.Task",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="produced_segment_labels",
+    )
+    source_result = models.ForeignKey(
+        ClassificationResult,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="produced_segment_labels",
+    )
+    updated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="updated_segment_labels",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("segment", "scheme")]
+        ordering = ["segment__onset", "scheme__name"]
+        indexes = [
+            models.Index(fields=["scheme", "label_text"]),
+            models.Index(fields=["segment", "provenance"]),
+        ]
+
+    def __str__(self):
+        return f"Segment #{self.segment_id} [{self.scheme.effective_axis_label}={self.label_text}]"
+
+
+def upsert_segment_label(
+    *,
+    segment_id: int,
+    scheme_id: int,
+    label_text: str,
+    provenance: str,
+    label_id: int | None = None,
+    confidence: float | None = None,
+    source_task_id: int | None = None,
+    source_result_id: int | None = None,
+    updated_by_id: int | None = None,
+    overwrite_human: bool = False,
+) -> tuple[SegmentLabel | None, bool]:
+    """Create or update a SegmentLabel while protecting human annotations from automated overwrites."""
+    cleaned = (label_text or "").strip()
+    if not segment_id or not scheme_id or not cleaned:
+        return None, False
+
+    if label_id is None:
+        label_id = Call.objects.filter(species_id=scheme_id, short_name=cleaned).values_list("id", flat=True).first()
+
+    existing = SegmentLabel.objects.filter(segment_id=segment_id, scheme_id=scheme_id).first()
+    if existing and existing.provenance == "human_task" and provenance != "human_task" and not overwrite_human:
+        return existing, False
+
+    defaults = {
+        "label_id": label_id,
+        "label_text": cleaned,
+        "confidence": confidence,
+        "provenance": provenance,
+        "source_task_id": source_task_id,
+        "source_result_id": source_result_id,
+        "updated_by_id": updated_by_id,
+    }
+    obj, created = SegmentLabel.objects.update_or_create(
+        segment_id=segment_id,
+        scheme_id=scheme_id,
+        defaults=defaults,
+    )
+    return obj, True

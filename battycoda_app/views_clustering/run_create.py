@@ -64,31 +64,27 @@ def create_clustering_run(request):
                 messages.error(request, "You don't have permission to cluster this project")
                 return redirect("battycoda_app:create_clustering_run")
 
-            # Get all species in the project
-            project_species = Species.objects.filter(recordings__project=project).distinct()
-
-            if project_species.count() == 0:
+            # Ensure the project actually has recordings (including Unknown / Mixed recordings)
+            if not project.recordings.exists():
                 messages.error(request, "Project has no recordings")
                 return redirect("battycoda_app:create_clustering_run")
 
-            # Species selection
-            if project_species.count() > 1:
-                if not species_id:
-                    messages.error(
-                        request,
-                        f"Project contains {project_species.count()} species. Please select which species to cluster.",
-                    )
-                    return redirect("battycoda_app:create_clustering_run")
-                species = get_object_or_404(Species, id=species_id)
-            else:
-                # Single species - auto-select
-                species = project_species.first()
+            project_species = Species.objects.filter(recordings__project=project).distinct()
+            has_unknown_recordings = project.recordings.filter(species__isnull=True).exists()
 
-            # Validation: Project must have recordings of selected species
-            recordings_query = project.recordings.filter(species=species)
-            if recordings_query.count() == 0:
-                messages.error(request, f"No recordings of {species.name} in this project")
-                return redirect("battycoda_app:create_clustering_run")
+            # Optional scheme/species filter: "all" or empty clusters across the entire project
+            if species_id and species_id != "all":
+                species = get_object_or_404(Species, id=species_id)
+                recordings_query = project.recordings.filter(species=species)
+                if not recordings_query.exists():
+                    messages.error(request, f"No recordings of {species.name} in this project")
+                    return redirect("battycoda_app:create_clustering_run")
+            elif project_species.count() == 1 and not has_unknown_recordings and species_id != "all":
+                species = project_species.first()
+                recordings_query = project.recordings.filter(species=species)
+            else:
+                species = None
+                recordings_query = project.recordings.all()
 
             # Validation: Must have at least one completed segmentation
             completed_segs = Segmentation.objects.filter(recording__in=recordings_query, status="completed").count()
@@ -166,8 +162,22 @@ def get_project_segment_count(request, project_id):
     if error:
         return error
 
-    # Optional species filter
+    # Optional species filter ("all" returns project-wide counts across all recordings)
     species_id = request.GET.get("species")
+
+    if species_id == "all":
+        recordings = project.recordings.all()
+        segment_count = Segment.objects.filter(
+            segmentation__recording__in=recordings, segmentation__status="completed"
+        ).count()
+        return JsonResponse(
+            {
+                "species_name": "All Recordings in Project",
+                "recording_count": recordings.count(),
+                "segment_count": segment_count,
+                "warning": segment_count > 5000,
+            }
+        )
 
     if species_id:
         # Return stats for specific species
@@ -185,7 +195,7 @@ def get_project_segment_count(request, project_id):
             }
         )
 
-    # Return all species in project with counts
+    # Return all species in project with counts, plus unknown/mixed stats
     species_list = []
     for species in Species.objects.filter(recordings__project=project).distinct():
         recordings = project.recordings.filter(species=species)
@@ -197,11 +207,19 @@ def get_project_segment_count(request, project_id):
             {"id": species.id, "name": species.name, "recording_count": rec_count, "segment_count": seg_count}
         )
 
-    total_segments = sum(s["segment_count"] for s in species_list)
+    unknown_recordings = project.recordings.filter(species__isnull=True)
+    unknown_rec_count = unknown_recordings.count()
+    unknown_seg_count = Segment.objects.filter(
+        segmentation__recording__in=unknown_recordings, segmentation__status="completed"
+    ).count()
+
+    total_segments = sum(s["segment_count"] for s in species_list) + unknown_seg_count
 
     return JsonResponse(
         {
             "species": species_list,
+            "unknown_recording_count": unknown_rec_count,
+            "unknown_segment_count": unknown_seg_count,
             "total_recordings": project.recordings.count(),
             "segment_count": total_segments,
             "warning": total_segments > 5000,

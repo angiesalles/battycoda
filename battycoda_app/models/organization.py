@@ -55,10 +55,38 @@ class Project(models.Model):
 
 
 class Species(models.Model):
-    """Species model for bat species."""
+    """Label scheme / repertoire model (generalized in-place from Species)."""
+
+    DIMENSION_CHOICES = (
+        ("call_type", "Call Repertoire / Call Type"),
+        ("species", "Species Identification"),
+        ("sex", "Caller Sex"),
+        ("individual", "Individual Identity"),
+        ("behavior", "Behavioral Context"),
+        ("age_class", "Age Class"),
+        ("quality", "Signal Quality"),
+        ("custom", "Custom Category"),
+    )
 
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
+    dimension = models.CharField(
+        max_length=32,
+        choices=DIMENSION_CHOICES,
+        default="call_type",
+        help_text="Semantic category of labels in this scheme",
+    )
+    axis_label = models.CharField(
+        max_length=60,
+        default="Call Type",
+        help_text="Heading and export column label for options in this scheme (e.g., Call Type, Species, Sex, Syllable)",
+    )
+    subject_taxon = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        help_text="Optional organism/taxon name this scheme applies to (blank for multi-species or universal schemes)",
+    )
     image = models.ImageField(upload_to=get_species_image_path, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="species", null=True, blank=True)
@@ -89,6 +117,31 @@ class Species(models.Model):
         if self.is_system:
             return f"{self.name} (System)"
         return self.name
+
+    @property
+    def effective_axis_label(self) -> str:
+        """Human-readable label heading for UI panels and CSV exports."""
+        return (self.axis_label or "").strip() or "Label"
+
+    @property
+    def is_species_scheme(self) -> bool:
+        """Return True when labels in this scheme identify species."""
+        return self.dimension == "species"
+
+    @property
+    def dimension_badge_class(self) -> str:
+        """Bootstrap badge CSS class for displaying scheme dimension."""
+        badge_map = {
+            "species": "bg-primary",
+            "call_type": "bg-success",
+            "sex": "bg-info text-dark",
+            "individual": "bg-warning text-dark",
+            "behavior": "bg-secondary",
+            "age_class": "bg-dark",
+            "quality": "bg-secondary",
+            "custom": "bg-primary",
+        }
+        return badge_map.get(self.dimension, "bg-secondary")
 
     def can_modify_calls(self):
         """
@@ -140,19 +193,35 @@ class Species(models.Model):
 
 
 class Call(models.Model):
-    """Call types for species."""
+    """Label option within a LabelScheme (generalized in-place from Call)."""
 
     species = models.ForeignKey(Species, on_delete=models.CASCADE, related_name="calls")
-    short_name = models.CharField(max_length=50)
+    short_name = models.CharField(max_length=100)
     long_name = models.CharField(max_length=255, blank=True, default="")
+    display_order = models.PositiveSmallIntegerField(
+        default=0, help_text="Sort priority when displaying labels (lower numbers appear first)"
+    )
+    linked_scheme = models.ForeignKey(
+        Species,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="parent_labels",
+        help_text="Optional downstream Label Scheme for cascaded classification (e.g., Species -> Call Repertoire)",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["short_name"]
+        ordering = ["display_order", "short_name"]
         unique_together = ["species", "short_name"]
 
     def __str__(self):
         return f"{self.species.name} - {self.short_name}"
+
+    @property
+    def scheme(self):
+        """Alias for species (the parent LabelScheme)."""
+        return self.species
 
     def can_be_deleted(self):
         """
@@ -161,3 +230,8 @@ class Call(models.Model):
         """
         # Check if the species is linked to any classifiers
         return self.species.can_modify_calls()
+
+
+# Domain aliases for the generalized Label Scheme -> Label architecture
+LabelScheme = Species
+Label = Call

@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 
 from ..models import Call
+from ..models.classification import upsert_segment_label
 from ..models.clustering import Cluster, ClusterCallMapping, ClusteringRun, SegmentCluster
 from .permissions import check_clustering_permission
 
@@ -291,3 +292,68 @@ def bulk_create_mappings(request):
             "new_count": ClusterCallMapping.objects.filter(call=call).count(),
         }
     )
+
+
+@login_required
+@require_POST
+def apply_cluster_mappings(request, run_id):
+    """Explicitly apply ClusterCallMappings from a completed clustering run to SegmentLabel."""
+    clustering_run = get_object_or_404(ClusteringRun, id=run_id)
+    error = check_clustering_permission(
+        request,
+        clustering_run,
+        error_message="You don't have permission to apply mappings for this clustering run",
+    )
+    if error:
+        return error
+
+    if clustering_run.status != "completed":
+        messages.error(request, "Clustering run must be completed before applying mappings.")
+        return redirect("battycoda_app:clustering_run_detail", run_id=clustering_run.id)
+
+    mappings = list(
+        ClusterCallMapping.objects.filter(cluster__clustering_run=clustering_run)
+        .select_related("call", "call__species", "cluster")
+        .order_by("-confidence", "id")
+    )
+    if not mappings:
+        messages.warning(request, "No cluster-to-label mappings exist yet. Map clusters first.")
+        return redirect("battycoda_app:clustering_run_detail", run_id=clustering_run.id)
+
+    # Keep highest-confidence mapping per (cluster_id, scheme_id)
+    best_mapping_by_cluster_scheme: dict[tuple[int, int], ClusterCallMapping] = {}
+    for m in mappings:
+        key = (m.cluster_id, m.call.species_id)
+        if key not in best_mapping_by_cluster_scheme:
+            best_mapping_by_cluster_scheme[key] = m
+
+    applied = 0
+    protected = 0
+    mapped_cluster_ids = {cid for cid, _ in best_mapping_by_cluster_scheme}
+    seg_clusters = SegmentCluster.objects.filter(cluster_id__in=mapped_cluster_ids).iterator(chunk_size=1000)
+
+    for sc in seg_clusters:
+        for (cid, scheme_id), m in best_mapping_by_cluster_scheme.items():
+            if cid != sc.cluster_id:
+                continue
+            combined_conf = round(float(m.confidence or 1.0) * float(sc.confidence or 1.0), 4)
+            _, updated = upsert_segment_label(
+                segment_id=sc.segment_id,
+                scheme_id=scheme_id,
+                label_id=m.call_id,
+                label_text=m.call.short_name,
+                confidence=combined_conf,
+                provenance="cluster_mapping",
+                updated_by_id=request.user.id,
+                overwrite_human=False,
+            )
+            if updated:
+                applied += 1
+            else:
+                protected += 1
+
+    msg = f"Applied {applied} cluster-mapped label(s) to Segment Labels."
+    if protected:
+        msg += f" Preserved {protected} existing human annotation(s)."
+    messages.success(request, msg)
+    return redirect("battycoda_app:clustering_run_detail", run_id=clustering_run.id)

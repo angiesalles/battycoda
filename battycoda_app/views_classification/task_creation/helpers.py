@@ -22,6 +22,9 @@ def create_task_batch_helper(run, batch_name, description, created_by, group, ma
         tuple: (batch, tasks_created, tasks_filtered) or (None, 0, 0) if no tasks created
     """
     recording = run.segmentation.recording
+    target_scheme = run.effective_label_scheme
+    if not target_scheme:
+        raise ValueError("Cannot create task batch: classification run has no target Label Scheme.")
 
     batch = TaskBatch.objects.create(
         name=batch_name,
@@ -29,17 +32,18 @@ def create_task_batch_helper(run, batch_name, description, created_by, group, ma
         created_by=created_by,
         wav_file_name=recording.wav_file.name if recording.wav_file else "",
         wav_file=recording.wav_file,
-        species=recording.species,
+        species=target_scheme,
         project=recording.project,
         group=group,
         classification_run=run,
     )
 
-    # Get all segment IDs that already have tasks (one query)
+    # Skip only segments that already have a Task for THIS LabelScheme (allows multi-axis batches per segment!)
     segments_with_tasks = set(
-        Task.objects.filter(source_segment__classification_results__classification_run=run).values_list(
-            "source_segment_id", flat=True
-        )
+        Task.objects.filter(
+            species=target_scheme,
+            source_segment__classification_results__classification_run=run,
+        ).values_list("source_segment_id", flat=True)
     )
 
     # Get the top probability for each result using a subquery (much faster than prefetch_related)
@@ -79,13 +83,13 @@ def create_task_batch_helper(run, batch_name, description, created_by, group, ma
             wav_file_name=recording.wav_file.name if recording.wav_file else "",
             onset=segment.onset,
             offset=segment.offset,
-            species=recording.species,
+            species=target_scheme,
             project=recording.project,
             batch=batch,
             created_by=created_by,
             group=group,
-            label=result.top_call,
-            classification_result=result.top_call,
+            label=result.top_call or "",
+            classification_result=result.top_call or "",
             confidence=result.top_probability,
             status="pending",
             source_segment=segment,

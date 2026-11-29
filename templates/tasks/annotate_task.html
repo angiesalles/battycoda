@@ -29,7 +29,16 @@
                         <img src="{{ species_obj.image.url }}" alt="{{ species_obj.name }}" class="species-image img-fluid rounded">
                     </div>
                     {% endif %}
-                    <p class="small mb-1"><strong>Species:</strong> {{ species }}</p>
+                    <p class="small mb-1"><strong>Label Scheme:</strong> {{ species }}</p>
+                    <p class="small mb-1"><strong>Axis:</strong> <span class="badge {{ species_obj.dimension_badge_class }}">{{ species_obj.effective_axis_label }}</span></p>
+                    {% if other_segment_labels %}
+                    <div class="mb-2 p-2 bg-light rounded border small">
+                        <div class="fw-bold text-muted mb-1">Other Labels on Segment:</div>
+                        {% for sl in other_segment_labels %}
+                        <div><strong>{{ sl.scheme.effective_axis_label }}:</strong> {{ sl.label_text }}{% if sl.provenance == 'human_task' %} <span class="badge bg-success">Human</span>{% elif sl.confidence %} <span class="text-muted">({{ sl.confidence|multiply:100|floatformat:0 }}%)</span>{% endif %}</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     <p class="small mb-1"><strong>Recording:</strong>
                         {% if task.batch and task.batch.classification_run and task.batch.classification_run.segmentation.recording %}
                             {{ task.batch.classification_run.segmentation.recording.name }}
@@ -175,12 +184,12 @@
         <div class="col-md-2">
             <div class="task-classification p-3 rounded shadow-sm">
                 <!-- Classification header -->
-                <h4 class="mb-3">Task Classification</h4>
+                <h4 class="mb-3">{{ species_obj.effective_axis_label }}</h4>
                 
                 <!-- Call type selection form -->
                 <form method="post" id="task-form">
                     {% csrf_token %}
-                    <h5 class="mb-3">Select Label</h5>
+                    <h5 class="mb-3">Select {{ species_obj.effective_axis_label }}</h5>
                     
                     <!-- Dynamic call types from the species -->
                     {% for call_type in call_types %}

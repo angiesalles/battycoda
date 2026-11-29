@@ -4,10 +4,14 @@ Views for listing and viewing recording details.
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Count
+from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Recording
+from .models.classification import SegmentLabel
 from .models.organization import Project
+from .utils_modules.task_export_utils import generate_wide_segments_csv_rows
 from .views_recordings_duplicates import has_duplicate_recordings
 from .views_segmentation.spectrogram_data import get_spectrogram_status
 
@@ -117,10 +121,39 @@ def recording_detail_view(request, recording_id):
     spectrogram_info = get_spectrogram_status(recording)
     spectrogram_url = spectrogram_info.get("url")
 
+    scheme_label_summary = list(
+        SegmentLabel.objects.filter(segment__recording=recording)
+        .values("scheme__id", "scheme__name", "scheme__axis_label")
+        .annotate(labeled_count=Count("id"))
+        .order_by("scheme__name")
+    )
+
     context = {
         "recording": recording,
         "spectrogram_info": spectrogram_info,
         "spectrogram_url": spectrogram_url,
+        "scheme_label_summary": scheme_label_summary,
     }
 
     return render(request, "recordings/recording_detail.html", context)
+
+
+@login_required
+def export_recording_segments_csv_view(request, recording_id):
+    """Stream a wide multi-axis CSV of all segments and resolved SegmentLabels for one recording."""
+    recording = get_object_or_404(Recording, id=recording_id)
+    profile = request.user.profile
+    if not request.user.is_staff and recording.created_by != request.user and (
+        not profile.group or recording.group != profile.group
+    ):
+        messages.error(request, "You don't have permission to export this recording.")
+        return redirect("battycoda_app:recording_list")
+
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in recording.name)
+    recordings_qs = Recording.all_objects.filter(id=recording.id)
+    response = StreamingHttpResponse(
+        generate_wide_segments_csv_rows(recordings_qs),
+        content_type="text/csv",
+    )
+    response["Content-Disposition"] = f'attachment; filename="recording_{recording.id}_{safe_name}_segments_wide.csv"'
+    return response

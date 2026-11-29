@@ -1,11 +1,14 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import ProjectForm
 from .models.organization import Project
+from .models.recording import Recording
 from .models.task import Task, TaskBatch
+from .utils_modules.task_export_utils import generate_wide_segments_csv_rows
 
 # Set up logging
 
@@ -174,3 +177,25 @@ def delete_project_view(request, project_id):
     else:
         messages.error(request, "You don't have permission to delete this project.")
         return redirect("battycoda_app:project_list")
+
+
+@login_required
+def export_project_segments_csv_view(request, project_id):
+    """Stream a wide multi-axis CSV of all segments and resolved SegmentLabels in a project."""
+    project = get_object_or_404(Project, id=project_id)
+    profile = request.user.profile
+
+    if not request.user.is_staff and project.created_by != request.user and (
+        not profile.group or project.group != profile.group
+    ):
+        messages.error(request, "You don't have permission to export this project.")
+        return redirect("battycoda_app:project_list")
+
+    recordings_qs = Recording.objects.filter(project=project)
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in project.name)
+    response = StreamingHttpResponse(
+        generate_wide_segments_csv_rows(recordings_qs),
+        content_type="text/csv",
+    )
+    response["Content-Disposition"] = f'attachment; filename="project_{project.id}_{safe_name}_segments_wide.csv"'
+    return response

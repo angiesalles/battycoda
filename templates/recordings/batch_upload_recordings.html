@@ -86,12 +86,13 @@
                 </div>
                 
                 
-                <!-- Classification Section -->
-                <h6 class="text-muted mb-3">Classification</h6>
+                <!-- Organization & Default Scheme Section -->
+                <h6 class="text-muted mb-3">Organization & Default Label Scheme</h6>
                 <div class="row mb-4">
                     <div class="col-md-6 mb-3">
-                        <label for="{{ form.species.id_for_label }}" class="form-label">Species*</label>
+                        <label for="{{ form.species.id_for_label }}" class="form-label">Default Label Scheme / Species <span class="text-muted fw-normal">(Optional)</span></label>
                         {{ form.species }}
+                        <small class="form-text text-muted">Leave blank for unknown or multi-species field recordings.</small>
                         {% if form.species.errors %}
                         <div class="invalid-feedback d-block">
                             {{ form.species.errors }}

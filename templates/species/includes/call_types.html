@@ -1,4 +1,4 @@
-<h3>Call Types</h3>
+<h3>Labels in This Scheme</h3>
 
 <!-- Hidden field to store call types as JSON -->
 <input type="hidden" id="call_types_json" name="call_types_json" value="[]">
@@ -6,8 +6,8 @@
 <div class="p-3 mb-4 bg-light rounded border">
     <!-- Import from file section -->
     <div class="mb-3">
-        <h4 style="margin-top: 0; margin-bottom: 10px;">Import Calls from File</h4>
-        <p style="margin-bottom: 8px; font-style: italic; color: #999;">Uploading a file will replace any calls you've already added.</p>
+        <h4 style="margin-top: 0; margin-bottom: 10px;">Import Labels from File</h4>
+        <p style="margin-bottom: 8px; font-style: italic; color: #999;">Uploading a file will replace any labels you've already added.</p>
         <div class="row align-items-end mb-2">
             <div class="col-md-9">
                 <input type="file" id="calls_file_input" class="form-control">
@@ -16,34 +16,34 @@
                 <button type="button" id="parse_file_btn" class="btn btn-primary w-100">Parse File</button>
             </div>
         </div>
-        <p style="font-size: 0.8em; margin-top: 5px;">Upload a text file with call types (one per line, format: short_name,long_name)</p>
+        <p style="font-size: 0.8em; margin-top: 5px;">Upload a text file with labels (one per line, format: short_name,long_name)</p>
         <div id="file-load-status" style="margin-top: 5px;"></div>
     </div>
 
-    <h4 style="margin-top: 15px; margin-bottom: 10px;">Call Types List</h4>
+    <h4 style="margin-top: 15px; margin-bottom: 10px;">Labels List</h4>
 
     <!-- List of calls -->
     <div id="calls-container" style="margin-bottom: 15px;">
         <div id="calls-table-container">
-            <p style="font-style: italic; color: #999; text-align: center;">No call types added yet.</p>
+            <p style="font-style: italic; color: #999; text-align: center;">No labels added yet.</p>
         </div>
     </div>
 
     <!-- Add new call form -->
     <div class="p-3 bg-light rounded border">
-        <h5 style="margin-top: 0; margin-bottom: 10px;">Add a New Call Type</h5>
-        <p style="font-size: 0.8em; margin-bottom: 8px; font-style: italic; color: #999;">Press Enter in either field to quickly add a call</p>
+        <h5 style="margin-top: 0; margin-bottom: 10px;">Add a New Label</h5>
+        <p style="font-size: 0.8em; margin-bottom: 8px; font-style: italic; color: #999;">Press Enter in either field to quickly add a label (e.g., species name, call code, Male/Female)</p>
         <div id="add-call-messages"></div>
         <div class="row mb-3">
             <div class="col-md-6">
-                <label for="new-call-short-name" class="form-label">Short Name:</label>
+                <label for="new-call-short-name" class="form-label">Label / Short Code:</label>
                 <input type="text" id="new-call-short-name" class="form-control">
             </div>
             <div class="col-md-6">
-                <label for="new-call-long-name" class="form-label">Long Name:</label>
+                <label for="new-call-long-name" class="form-label">Description / Full Name:</label>
                 <input type="text" id="new-call-long-name" class="form-control">
             </div>
         </div>
-        <button type="button" id="add-call-btn" class="btn btn-primary">Add Call</button>
+        <button type="button" id="add-call-btn" class="btn btn-primary">Add Label</button>
     </div>
 </div>

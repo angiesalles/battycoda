@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import SpeciesForm
-from .models.classification import Classifier
+from .models.classification import ClassificationRun, Classifier, SegmentLabel
 from .models.organization import Call, Species
 from .models.recording import Recording
 from .models.task import Task, TaskBatch
@@ -52,9 +52,11 @@ def _sync_calls_from_json(species, call_types_json, allow_delete=True):
     existing_calls = {call.short_name: call for call in Call.objects.filter(species=species)}
     seen_short_names = set()
 
-    for call_data in new_call_types:
+    for idx, call_data in enumerate(new_call_types):
         short_name = call_data.get("short_name", "").strip()
         long_name = call_data.get("long_name", "").strip()
+        linked_scheme_raw = call_data.get("linked_scheme_id")
+        linked_scheme_id = int(linked_scheme_raw) if str(linked_scheme_raw or "").isdigit() else None
 
         if not short_name:
             continue
@@ -62,14 +64,27 @@ def _sync_calls_from_json(species, call_types_json, allow_delete=True):
         seen_short_names.add(short_name)
 
         if short_name in existing_calls:
-            # Update existing call if long_name changed
             existing_call = existing_calls[short_name]
+            changed = False
             if existing_call.long_name != long_name:
                 existing_call.long_name = long_name
+                changed = True
+            if existing_call.display_order != idx:
+                existing_call.display_order = idx
+                changed = True
+            if linked_scheme_raw is not None and existing_call.linked_scheme_id != linked_scheme_id:
+                existing_call.linked_scheme_id = linked_scheme_id
+                changed = True
+            if changed:
                 existing_call.save()
         else:
-            # Create new call
-            Call.objects.create(species=species, short_name=short_name, long_name=long_name)
+            Call.objects.create(
+                species=species,
+                short_name=short_name,
+                long_name=long_name,
+                display_order=idx,
+                linked_scheme_id=linked_scheme_id,
+            )
 
     # Delete calls no longer in the list (only if allowed)
     if allow_delete:
@@ -80,29 +95,32 @@ def _sync_calls_from_json(species, call_types_json, allow_delete=True):
 
 @login_required
 def species_list_view(request):
-    """Display list of species, including system species"""
-    # Get the user's profile
+    """Display list of Label Schemes (system and group), with optional dimension filter."""
     profile = request.user.profile
+    selected_dimension = (request.GET.get("dimension") or "").strip()
+    valid_dimensions = {d[0] for d in Species.DIMENSION_CHOICES}
 
-    # Get system species with task counts filtered by user's group
     system_species = Species.objects.filter(is_system=True).annotate(
         group_task_count=Count("tasks", filter=Q(tasks__group=profile.group))
     )
+    if selected_dimension in valid_dimensions:
+        system_species = system_species.filter(dimension=selected_dimension)
 
-    # Get group species if the user is in a group
     if profile.group:
         group_species = Species.objects.filter(group=profile.group).annotate(
             group_task_count=Count("tasks", filter=Q(tasks__group=profile.group))
         )
-        # Combine system and group species
+        if selected_dimension in valid_dimensions:
+            group_species = group_species.filter(dimension=selected_dimension)
         species_list = list(system_species) + list(group_species)
     else:
-        # If no group is assigned, just show system species
-        species_list = system_species
+        species_list = list(system_species)
 
     context = {
         "species_list": species_list,
         "system_species_count": system_species.count(),
+        "selected_dimension": selected_dimension if selected_dimension in valid_dimensions else "",
+        "dimension_choices": Species.DIMENSION_CHOICES,
     }
 
     return render(request, "species/species_list.html", context)
@@ -271,11 +289,20 @@ def delete_species_view(request, species_id):
     call_count = Call.objects.filter(species=species).count()
     recording_count = Recording.objects.filter(species=species).count()
 
-    # Check if this species has classifiers
+    # Check if this species has classifiers, runs, or segment labels
     classifier_count = Classifier.objects.filter(species=species).count()
+    run_count = ClassificationRun.objects.filter(label_scheme=species).count()
+    segment_label_count = SegmentLabel.objects.filter(scheme=species).count()
 
-    # Check if deletion is allowed (no tasks, batches, recordings, or classifiers associated)
-    has_dependencies = task_count > 0 or batch_count > 0 or recording_count > 0 or classifier_count > 0
+    # Check if deletion is allowed (no tasks, batches, recordings, classifiers, runs, or segment labels)
+    has_dependencies = (
+        task_count > 0
+        or batch_count > 0
+        or recording_count > 0
+        or classifier_count > 0
+        or run_count > 0
+        or segment_label_count > 0
+    )
 
     if request.method == "POST":
         if has_dependencies:

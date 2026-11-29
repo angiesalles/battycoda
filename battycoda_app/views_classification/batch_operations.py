@@ -19,24 +19,15 @@ from battycoda_app.models.segmentation import Segmentation
 logger = logging.getLogger(__name__)
 
 
-def _get_segment_filter(profile, species=None, project_id=None, unclassified_only=False):
-    """Build permission-aware segment filter dict.
-
-    Args:
-        profile: UserProfile instance
-        species: Optional Species to filter by
-        project_id: Optional project ID to filter by
-        unclassified_only: If True, filter to segments without classification results
-
-    Returns:
-        Dict of filter kwargs for Segment.objects.filter()
-    """
+def _get_segment_filter(profile, species=None, project_id=None, unclassified_only=False, unknown_species_only=False):
+    """Build permission-aware segment filter dict."""
     segment_filter = {}
 
-    if species:
+    if unknown_species_only:
+        segment_filter["recording__species__isnull"] = True
+    elif species:
         segment_filter["recording__species"] = species
 
-    # Permission-based filtering
     if profile.group and profile.is_current_group_admin:
         segment_filter["recording__group"] = profile.group
     else:
@@ -52,15 +43,7 @@ def _get_segment_filter(profile, species=None, project_id=None, unclassified_onl
 
 
 def _get_species_filter(profile, project_id=None):
-    """Build permission-aware species filter dict.
-
-    Args:
-        profile: UserProfile instance
-        project_id: Optional project ID to filter by
-
-    Returns:
-        Dict of filter kwargs for Species.objects.filter()
-    """
+    """Build permission-aware species filter dict."""
     species_filter = {"recordings__segments__isnull": False}
 
     if profile.group and profile.is_current_group_admin:
@@ -95,14 +78,33 @@ def _parse_project_id(request: HttpRequest):
 
 @login_required
 def classify_unclassified_segments_view(request):
-    """Display species with unclassified segments for batch classification."""
+    """Display label schemes (plus Unknown/Mixed recordings) with unclassified segments."""
     profile = request.user.profile
     project_id = _parse_project_id(request)
+
+    items = []
+
+    # Include Unknown / Multi-Species recordings (species_id=0 sentinel) when present
+    unknown_filter = _get_segment_filter(profile, None, project_id, unclassified_only=True, unknown_species_only=True)
+    unknown_count = Segment.objects.filter(**unknown_filter).count()
+    if unknown_count > 0:
+        action_url = reverse("battycoda_app:create_classification_for_species", args=[0])
+        if project_id:
+            action_url += f"?project={project_id}"
+        items.append(
+            {
+                "name": "Unknown / Multi-Species Recordings",
+                "type_name": "Unattributed Audio",
+                "count": unknown_count,
+                "created_at": timezone.now(),
+                "detail_url": reverse("battycoda_app:recording_list"),
+                "action_url": action_url,
+            }
+        )
 
     species_filter = _get_species_filter(profile, project_id)
     species_list = Species.objects.filter(**species_filter).distinct()
 
-    items = []
     for species in species_list:
         segment_filter = _get_segment_filter(profile, species, project_id, unclassified_only=True)
         unclassified_count = Segment.objects.filter(**segment_filter).count()
@@ -115,7 +117,7 @@ def classify_unclassified_segments_view(request):
             items.append(
                 {
                     "name": species.name,
-                    "type_name": "Bat Species",
+                    "type_name": species.effective_axis_label,
                     "count": unclassified_count,
                     "created_at": species.created_at,
                     "detail_url": reverse("battycoda_app:species_detail", args=[species.id]),
@@ -125,16 +127,16 @@ def classify_unclassified_segments_view(request):
 
     context = {
         "title": "Classify Unclassified Segments",
-        "list_title": "Species with Unclassified Segments",
+        "list_title": "Recordings with Unclassified Segments",
         "parent_url": "battycoda_app:classification_home",
         "parent_name": "Classification",
-        "th1": "Species",
-        "th2": "Type",
+        "th1": "Default Scheme / Group",
+        "th2": "Axis",
         "th3": "Unclassified Segments",
         "show_count": True,
         "action_text": "Classify",
         "action_icon": "tag",
-        "empty_message": "No species with unclassified segments found.",
+        "empty_message": "No unclassified segments found.",
         "items": items,
     }
 
@@ -143,19 +145,25 @@ def classify_unclassified_segments_view(request):
 
 @login_required
 def create_classification_for_species_view(request, species_id):
-    """Create classification run for unclassified segments of a specific species."""
-    species = get_object_or_404(Species, id=species_id)
+    """Create classification runs for unclassified segments of a scheme (or species_id=0 for Unknown/Mixed)."""
+    is_unknown_bucket = int(species_id) == 0
+    species = None if is_unknown_bucket else get_object_or_404(Species, id=species_id)
+    target_label = "Unknown / Multi-Species Recordings" if is_unknown_bucket else species.name
     profile = request.user.profile
     project_id = _parse_project_id(request)
 
-    # Check user has permission to access segments for this species
-    permission_filter = _get_segment_filter(profile, species, project_id)
+    permission_filter = _get_segment_filter(
+        profile,
+        species,
+        project_id,
+        unknown_species_only=is_unknown_bucket,
+    )
     if not Segment.objects.filter(**permission_filter).exists():
         is_admin = profile.group and profile.is_current_group_admin
         msg = (
-            "No segments for this species in your group"
+            f"No segments for {target_label} in your group"
             if is_admin
-            else "You don't have permission to classify segments for this species"
+            else f"You don't have permission to classify segments for {target_label}"
         )
         if project_id:
             msg += " in the selected project"
@@ -166,7 +174,7 @@ def create_classification_for_species_view(request, species_id):
         classifier_id = request.POST.get("classifier_id")
         run_name = (
             request.POST.get("name")
-            or f"Auto-classification for {species.name} - {timezone.now().strftime('%Y-%m-%d')}"
+            or f"Auto-classification for {target_label} - {timezone.now().strftime('%Y-%m-%d')}"
         )
 
         if not classifier_id:
@@ -174,27 +182,30 @@ def create_classification_for_species_view(request, species_id):
             return redirect("battycoda_app:create_classification_for_species", species_id=species_id)
 
         classifier = get_object_or_404(Classifier, id=classifier_id)
-
-        if classifier.species and classifier.species != species:
+        resolved_scheme = classifier.species or species
+        if not resolved_scheme:
             messages.error(
-                request, f"Selected classifier is trained for {classifier.species.name}, not {species.name}."
+                request,
+                "Please select a classifier trained for a specific Label Scheme when classifying unattributed audio.",
             )
             return redirect("battycoda_app:create_classification_for_species", species_id=species_id)
 
-        segment_filter = _get_segment_filter(profile, species, project_id, unclassified_only=True)
+        segment_filter = _get_segment_filter(
+            profile,
+            species,
+            project_id,
+            unclassified_only=True,
+            unknown_species_only=is_unknown_bucket,
+        )
         segments = Segment.objects.filter(**segment_filter)
 
         if not segments.exists():
-            msg = "No unclassified segments found for this species"
+            msg = f"No unclassified segments found for {target_label}"
             if project_id:
                 msg += " in the selected project"
             messages.error(request, msg + ".")
             return _redirect_with_project(request, "battycoda_app:classify_unclassified_segments", project_id)
 
-        # Get unique segmentations (one classification run per segmentation).
-        # Avoid iterating segments in Python — that triggers N+1 queries on
-        # segment.recording / segment.segmentation and OOMs the worker for
-        # species with many unclassified segments.
         segmentation_ids = segments.values_list("segmentation_id", flat=True).distinct()
         unique_segmentations = Segmentation.objects.filter(id__in=segmentation_ids).select_related("recording")
 
@@ -208,6 +219,7 @@ def create_classification_for_species_view(request, species_id):
                     group=profile.group,
                     algorithm_type=classifier.response_format,
                     classifier=classifier,
+                    label_scheme=resolved_scheme,
                     status="queued",
                     progress=0.0,
                 )
@@ -219,7 +231,6 @@ def create_classification_for_species_view(request, species_id):
                     segmentation.id,
                     segmentation.recording.name,
                 )
-                # Continue with other segmentations rather than failing entirely
 
         if run_count == 0:
             messages.error(request, "Failed to create any classification runs. Check logs for details.")
@@ -232,29 +243,40 @@ def create_classification_for_species_view(request, species_id):
         )
         return _redirect_with_project(request, "battycoda_app:classification_home", project_id)
 
-    # GET request: show classifier selection form
     if profile.group:
         classifiers = (
             Classifier.objects.filter(is_active=True)
             .filter(models.Q(group=profile.group) | models.Q(group__isnull=True))
-            .filter(models.Q(species=species) | models.Q(species__isnull=True))
+            .select_related("species")
             .order_by("name")
         )
     else:
         classifiers = (
             Classifier.objects.filter(is_active=True, group__isnull=True)
-            .filter(models.Q(species=species) | models.Q(species__isnull=True))
+            .select_related("species")
             .order_by("name")
         )
 
-    segment_filter = _get_segment_filter(profile, species, project_id, unclassified_only=True)
+    segment_filter = _get_segment_filter(
+        profile,
+        species,
+        project_id,
+        unclassified_only=True,
+        unknown_species_only=is_unknown_bucket,
+    )
     unclassified_count = Segment.objects.filter(**segment_filter).count()
 
+    default_classifier = (
+        classifiers.filter(species=species).first()
+        if species
+        else classifiers.filter(species__dimension="species").first()
+    ) or classifiers.first()
+
     context = {
-        "species": species,
+        "species": species or {"id": 0, "name": target_label},
         "classifiers": classifiers,
         "unclassified_count": unclassified_count,
-        "default_classifier": classifiers.filter(name="R-direct Classifier").first(),
+        "default_classifier": default_classifier,
     }
 
     return render(request, "classification/create_species_classification.html", context)

@@ -11,6 +11,11 @@ PROCESSING_STATUS_CHOICES = [
     ("ready", "Ready"),
 ]
 
+RECORDING_SCOPE_CHOICES = [
+    ("known", "Single Known Subject / Scheme"),
+    ("unknown_or_mixed", "Unknown or Multi-Species Audio"),
+]
+
 
 class RecordingManager(models.Manager):
     """Manager that excludes hidden recordings by default"""
@@ -62,7 +67,24 @@ class Recording(models.Model):
 
     # Organization and permissions
     species = models.ForeignKey(
-        Species, on_delete=models.CASCADE, related_name="recordings", help_text="Species associated with this recording"
+        Species,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recordings",
+        help_text="Default label scheme or known species for this recording (optional for unknown/mixed audio)",
+    )
+    recording_scope = models.CharField(
+        max_length=24,
+        choices=RECORDING_SCOPE_CHOICES,
+        default="known",
+        help_text="Whether this recording has a known default scheme/species or unknown/multi-species audio",
+    )
+    subject_taxon = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        help_text="Optional organism/taxon name when known",
     )
     project = models.ForeignKey(
         Project, on_delete=models.CASCADE, related_name="recordings", help_text="Project this recording belongs to"
@@ -92,8 +114,26 @@ class Recording(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        """Standard save method - duration is calculated via post-save signal"""
+        """Standard save method - syncs recording_scope/subject_taxon and triggers duration signal."""
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None:
+            if not self.species_id:
+                self.recording_scope = "unknown_or_mixed"
+            elif self.species and not self.subject_taxon:
+                if self.species.subject_taxon:
+                    self.subject_taxon = self.species.subject_taxon
+                elif self.species.dimension == "call_type":
+                    self.subject_taxon = self.species.name
         super().save(*args, **kwargs)
+
+    @property
+    def species_display(self) -> str:
+        """Human-readable label scheme / subject string, safe when species is None."""
+        if self.species_id and self.species:
+            return self.species.name
+        if self.subject_taxon:
+            return self.subject_taxon
+        return "Unknown / Mixed"
 
     def get_segments(self):
         """Get all segments for this recording, sorted by onset time"""
