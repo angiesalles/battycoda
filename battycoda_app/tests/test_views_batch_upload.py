@@ -1,8 +1,11 @@
 """Tests for batch upload views"""
 
 import io
+import pickle
 import zipfile
+from unittest.mock import patch
 
+from django.contrib import messages
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
@@ -100,3 +103,26 @@ class BatchUploadViewTest(BattycodaTestCase):
         """A successful non-AJAX batch upload should keep the redirect behavior"""
         response = self.client.post(self.url, self.form_data(wav_zip=create_wav_zip()))
         self.assertRedirects(response, reverse("battycoda_app:recording_list"))
+
+    @patch("battycoda_app.views_batch_upload.file_processing.get_audio_duration", return_value=0.0185)
+    def test_invalid_timestamps_report_saved_wavs_and_only_skip_invalid_annotations(self, _duration):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("one.wav.pickle", pickle.dumps(([0.984], [1.002])))
+            archive.writestr("two.wav.pickle", pickle.dumps(([0], [0.0185])))
+        response = self.client.post(
+            self.url,
+            self.form_data(
+                wav_zip=create_wav_zip(("one.wav", "two.wav")),
+                pickle_zip=SimpleUploadedFile("pickles.zip", buffer.getvalue(), content_type="application/zip"),
+            ),
+            **AJAX_HEADERS,
+        )
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(response.json()["recordings_created"], 2)
+        self.assertEqual(response.json()["pickle_errors"], 1)
+        self.assertFalse(self.project.recordings.get(name="one").segmentations.exists())
+        self.assertEqual(self.project.recordings.get(name="two").segments.count(), 1)
+        warnings = [str(m) for m in messages.get_messages(response.wsgi_request) if m.level == messages.WARNING]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("exceeds recording duration", warnings[0])

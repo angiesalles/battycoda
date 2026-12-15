@@ -29,6 +29,5 @@ def activate_segmentation_view(request, segmentation_id):
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         return JsonResponse({"success": True, "message": f"Activated segmentation: {segmentation.name}"})
 
-    # Redirect back to the recording's segmentation view
     messages.success(request, f"Activated segmentation: {segmentation.name}")
-    return redirect("battycoda_app:segment_recording", recording_id=recording.id)
+    return redirect("battycoda_app:segmentation_detail", segmentation_id=segmentation.id)

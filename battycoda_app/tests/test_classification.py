@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.test import override_settings
+from django.urls import reverse
 
 from battycoda_app.models import (
     Call,
@@ -27,6 +28,18 @@ from battycoda_app.models import (
     Species,
 )
 from battycoda_app.tests.test_base import BattycodaTestCase
+
+
+class ClassifierSelectionTest(BattycodaTestCase):
+    def test_empty_selectors_have_a_working_link_to_batch_creation(self):
+        self.client.force_login(User.objects.create_user(username="new-trainer"))
+        batch_url = reverse("battycoda_app:create_task_batches_for_species")
+        for view in ("create_classifier_training_job", "select_species_for_training"):
+            with self.subTest(view=view):
+                response = self.client.get(reverse(f"battycoda_app:{view}"))
+                self.assertEqual(response.context["items"], [])
+                self.assertContains(response, f'href="{batch_url}"')
+        self.assertEqual(self.client.get(batch_url).status_code, 200)
 
 
 @override_settings(

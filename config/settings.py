@@ -39,10 +39,9 @@ DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 # DJANGO_TEST_MODE env var or Django's built-in test runner
 DJANGO_TEST_MODE = os.environ.get("DJANGO_TEST_MODE", "false").lower() == "true" or "test" in sys.argv
 
-# Admin email notifications for 500 errors
+# Send alerts directly. The alternate forwarding alias delivers to the same inbox.
 ADMINS = [
     ("Kevin Boergens", "kevin.boergens@gmail.com"),
-    ("Kevin Boergens Alt", "amazon@boerg.e4ward.com"),  # Verified in SES
 ]
 MANAGERS = ADMINS
 

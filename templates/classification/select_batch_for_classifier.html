@@ -88,7 +88,12 @@
                     </div>
                     {% else %}
                     <div class="alert alert-warning">
-                        <p class="mb-0">{{ empty_message }} <a href="{% url create_url %}" class="alert-link">Create a task batch</a> first.</p>
+                        <p class="mb-0">
+                            {{ empty_message }}
+                            <a href="{% url 'battycoda_app:classify_unclassified_segments' %}" class="alert-link">Classify segments</a>
+                            or <a href="{% url 'battycoda_app:create_task_batches_for_species' %}" class="alert-link">create a task batch</a>
+                            from a completed classification run, then label at least five tasks.
+                        </p>
                     </div>
                     {% endif %}
                 </div>

@@ -298,8 +298,13 @@ def process_pickle_file(pickle_file, max_duration=None):
             )
 
         # Convert to lists of floats
-        onsets = _to_float_list(onsets)
-        offsets = _to_float_list(offsets)
+        try:
+            onsets = _to_float_list(onsets)
+            offsets = _to_float_list(offsets)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"Pickle file '{os.path.basename(filename)}' must contain numeric onset and offset lists."
+            ) from exc
 
         # Validate data
         if len(onsets) == 0 or len(offsets) == 0:

@@ -170,8 +170,7 @@ def create_classifier_training_job_view(request, batch_id=None):
         "th3": "Labeled/Total Tasks",
         "show_count": True,
         "info_message": "Select a task batch to use for training a classifier. The task batch must have labeled tasks.",
-        "empty_message": "No task batches available. You need to create and label task batches first.",
-        "create_url": "battycoda_app:create_task_batch",
+        "empty_message": "No task batches available.",
         "items": items,
     }
 
@@ -231,7 +230,6 @@ def select_species_for_training_view(request):
         "show_count": True,
         "info_message": "Select a species to train a classifier using all labeled tasks across all task batches for that species.",
         "empty_message": "No species with labeled tasks found.",
-        "create_url": "battycoda_app:create_task_batch",
         "items": items,
     }
 

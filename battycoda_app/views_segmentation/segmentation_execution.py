@@ -118,7 +118,7 @@ def auto_segment_recording_view(request, recording_id, algorithm_id=None):
                 raise ValueError("Threshold factor must be between 0 and 10")
         except ValueError as e:
             messages.error(request, f"Invalid parameter: {str(e)}")
-            return redirect("battycoda_app:segment_recording", recording_id=recording_id)
+            return redirect("battycoda_app:auto_segment_recording", recording_id=recording_id)
 
         # Start the segmentation task
         try:

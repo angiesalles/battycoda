@@ -1,80 +1,38 @@
-"""
-Custom logging handlers for BattyCoda.
+"""Include the current request's user in Django admin error emails."""
 
-Provides enhanced error email handling with user context.
-"""
+from contextvars import ContextVar
 
+from django.db import DatabaseError
 from django.utils.log import AdminEmailHandler
-from django.views.debug import ExceptionReporter
+
+_alert_user = ContextVar("alert_user", default="unknown")
+
+
+def _request_user(request):
+    if request is None:
+        return "no-request"
+    try:
+        user = getattr(request, "user", None)
+        if not hasattr(user, "is_authenticated"):
+            return "unknown"
+        return user.username if user.is_authenticated else "anonymous"
+    except DatabaseError:
+        # Resolving Django's lazy user may itself fail during an outage.
+        return "unknown"
 
 
 class UserContextAdminEmailHandler(AdminEmailHandler):
-    """
-    Custom AdminEmailHandler that includes the affected user in the email subject.
-
-    Subject format: [Django] ERROR (user: username): Error message
-    """
+    """Keep the username local to this alert, including nested logging calls."""
 
     def emit(self, record):
-        # Extract user from request if available
-        request = getattr(record, "request", None)
-        if request is not None:
-            user = getattr(request, "user", None)
-            if user is not None and hasattr(user, "is_authenticated"):
-                if user.is_authenticated:
-                    record.user_info = user.username
-                else:
-                    record.user_info = "anonymous"
-            else:
-                record.user_info = "unknown"
-        else:
-            record.user_info = "no-request"
-
-        super().emit(record)
+        # Django calls format_subject before send_mail and passes only a string.
+        token = _alert_user.set(_request_user(getattr(record, "request", None)))
+        try:
+            super().emit(record)
+        finally:
+            _alert_user.reset(token)
 
     def format_subject(self, subject):
-        """
-        Format the subject line to include user information.
-
-        Transforms: [Django] ERROR (EXTERNAL IP): /path/
-        Into:       [Django] ERROR (user: username): /path/
-        """
-        # Get user_info that was set in emit()
-        user_info = getattr(self, "_current_user_info", "unknown")
-
-        # Replace the IP info with user info
-        if "(EXTERNAL IP)" in subject:
-            subject = subject.replace("(EXTERNAL IP)", f"(user: {user_info})")
-        elif "(internal IP)" in subject:
-            subject = subject.replace("(internal IP)", f"(user: {user_info})")
-        else:
-            # If no IP marker, insert user info after ERROR
-            if "ERROR:" in subject:
-                subject = subject.replace("ERROR:", f"ERROR (user: {user_info}):")
-            elif "ERROR" in subject:
-                subject = subject.replace("ERROR", f"ERROR (user: {user_info})")
-
-        return super().format_subject(subject)
-
-    def send_mail(self, subject, message, *args, **kwargs):
-        # Store user_info for format_subject to use
-        # We need to extract it from the message since it's not directly available here
-        self._current_user_info = getattr(self, "_pending_user_info", "unknown")
-        super().send_mail(subject, message, *args, **kwargs)
-
-    def emit(self, record):
-        # Extract user from request if available and store for later
-        request = getattr(record, "request", None)
-        if request is not None:
-            user = getattr(request, "user", None)
-            if user is not None and hasattr(user, "is_authenticated"):
-                if user.is_authenticated:
-                    self._pending_user_info = user.username
-                else:
-                    self._pending_user_info = "anonymous"
-            else:
-                self._pending_user_info = "unknown"
-        else:
-            self._pending_user_info = "no-request"
-
-        super().emit(record)
+        level, separator, detail = subject.partition(": ")
+        level = level.removesuffix(" (EXTERNAL IP)").removesuffix(" (internal IP)")
+        return super().format_subject(f"{level} (user: {_alert_user.get()}){separator}{detail}")
