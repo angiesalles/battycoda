@@ -1,5 +1,10 @@
 """Tests for recording views"""
 
+import io
+import os
+import zipfile
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
@@ -241,6 +246,95 @@ class CreateRecordingViewTest(BattycodaTestCase):
         """Unauthenticated users should be redirected"""
         response = self.client.get(self.create_recording_url)
         self.assertEqual(response.status_code, 302)
+
+    def _post_upload(self, upload, ajax=True):
+        """POST the upload form; returns the response and {stored file name: bytes handed to storage}."""
+        self.client.login(username="testuser", password="password123")
+        headers = {"X-Requested-With": "XMLHttpRequest"} if ajax else {}
+        stored = {}
+
+        def fake_save(name, content):
+            content.seek(0)
+            stored[name] = content.read()
+            return name
+
+        with patch("django.core.files.storage.FileSystemStorage._save", side_effect=fake_save):
+            response = self.client.post(
+                self.create_recording_url,
+                {"name": "Upload", "species": self.species.id, "project": self.project.id, "wav_file": upload},
+                headers=headers,
+            )
+        return response, stored
+
+    @staticmethod
+    def _zip(files):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            for name, content in files.items():
+                zf.writestr(name, content)
+        return SimpleUploadedFile("Archiv.zip", buffer.getvalue(), content_type="application/zip")
+
+    def test_zip_upload_creates_one_recording_per_wav(self):
+        """The XHR fallback (no TUS support) unpacks a ZIP like the TUS upload does."""
+        upload = self._zip(
+            {
+                "call_a.wav": b"RIFF....fake-wav-a",
+                "nested/call_b.wav": b"RIFF....fake-wav-b",
+                "__MACOSX/._call_a.wav": b"junk",
+                "notes.txt": b"not audio",
+            }
+        )
+
+        response, stored = self._post_upload(upload)
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["success"], data)
+        self.assertEqual(data["redirect_url"], reverse("battycoda_app:recording_list"))
+        recordings = Recording.objects.filter(created_by=self.user)
+        self.assertEqual(sorted(recordings.values_list("name", flat=True)), ["call_a", "call_b"])
+        for recording in recordings:
+            self.assertEqual(recording.project, self.project)
+            self.assertEqual(recording.species, self.species)
+            self.assertEqual(recording.group, self.group)
+        self.assertEqual(
+            sorted((os.path.basename(name), content) for name, content in stored.items()),
+            [("call_a.wav", b"RIFF....fake-wav-a"), ("call_b.wav", b"RIFF....fake-wav-b")],
+        )
+
+    def test_zip_upload_without_audio_returns_error_and_creates_nothing(self):
+        response, stored = self._post_upload(self._zip({"readme.txt": b"no audio here"}))
+
+        self.assertEqual(stored, {})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertFalse(data["success"])
+        self.assertIn("does not contain any audio", data["error"])
+        self.assertFalse(Recording.objects.filter(created_by=self.user).exists())
+
+    def test_zip_upload_with_one_wav_without_ajax_redirects_to_recording(self):
+        response, _ = self._post_upload(self._zip({"only.wav": b"RIFF....fake-wav"}), ajax=False)
+
+        recording = Recording.objects.get(created_by=self.user)
+        self.assertEqual(recording.name, "only")
+        self.assertRedirects(
+            response,
+            reverse("battycoda_app:recording_detail", kwargs={"recording_id": recording.id}),
+            fetch_redirect_response=False,
+        )
+
+    def test_wav_upload_still_creates_single_recording(self):
+        wav = create_mock_wav_file("single.wav")
+        wav_bytes = wav.read()
+        wav.seek(0)
+
+        response, stored = self._post_upload(wav)
+
+        self.assertTrue(response.json()["success"])
+        recording = Recording.objects.get(created_by=self.user)
+        self.assertEqual(recording.name, "Upload")
+        # The ZIP check reads the upload; the whole WAV must still reach storage.
+        self.assertEqual(list(stored.values()), [wav_bytes])
 
 
 class EditRecordingViewTest(BattycodaTestCase):

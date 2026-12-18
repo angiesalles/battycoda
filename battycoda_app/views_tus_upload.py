@@ -139,6 +139,35 @@ def _create_recordings_from_wav(wav_path, display_name, base_kwargs, split_long_
     return [_save_recording_from_path(wav_path, display_name, base_kwargs, filename=filename)]
 
 
+def create_recordings_from_zip(zip_file, base_kwargs, split_long_files):
+    """Create one recording per WAV in a ZIP archive (a path or an open file).
+
+    Raises UploadFinalizeError (with a user-facing message) if the archive can't be
+    read or contains no WAV files. Used by the TUS upload and the plain form upload.
+    """
+    from .views_batch_upload.zip_extraction import extract_wav_files
+
+    with tempfile.TemporaryDirectory() as extract_dir:
+        try:
+            wav_files = extract_wav_files(zip_file, extract_dir)
+        except Exception as e:
+            logger.error(f"Failed to read uploaded ZIP: {e}")
+            raise UploadFinalizeError(
+                "The ZIP file could not be read. Please re-create the archive and try again."
+            ) from e
+
+        if not wav_files:
+            raise UploadFinalizeError("The ZIP file does not contain any audio (.wav) files.")
+
+        recordings_created = []
+        for wav_path in wav_files:
+            display_name = Path(os.path.basename(wav_path)).stem
+            recordings_created.extend(
+                _create_recordings_from_wav(wav_path, display_name, base_kwargs, split_long_files)
+            )
+        return recordings_created
+
+
 def _finalize_upload(tus_upload):
     """Convert a completed TUS upload into one or more Recording objects.
 
@@ -199,27 +228,7 @@ def _finalize_upload(tus_upload):
     try:
         # ZIP archive: extract each contained WAV and create a recording for it.
         if zipfile.is_zipfile(temp_path):
-            from .views_batch_upload.zip_extraction import extract_wav_files
-
-            with tempfile.TemporaryDirectory() as extract_dir:
-                try:
-                    wav_files = extract_wav_files(temp_path, extract_dir)
-                except Exception as e:
-                    logger.error(f"TUS finalize: failed to read ZIP in upload {tus_upload.upload_id}: {e}")
-                    raise UploadFinalizeError(
-                        "The ZIP file could not be read. Please re-create the archive and try again."
-                    ) from e
-
-                if not wav_files:
-                    raise UploadFinalizeError("The ZIP file does not contain any audio (.wav) files.")
-
-                recordings_created = []
-                for wav_path in wav_files:
-                    display_name = Path(os.path.basename(wav_path)).stem
-                    recordings_created.extend(
-                        _create_recordings_from_wav(wav_path, display_name, base_kwargs, split_long_files)
-                    )
-                return recordings_created
+            return create_recordings_from_zip(temp_path, base_kwargs, split_long_files)
 
         # Single WAV file (or several chunks, if long-file splitting applies).
         return _create_recordings_from_wav(

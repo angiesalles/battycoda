@@ -5,6 +5,7 @@ CRUD views for creating, editing, and deleting recordings.
 import logging
 import os
 import tempfile
+import zipfile
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -21,6 +22,43 @@ from .models.user import UserProfile
 from .utils_modules.cleanup import safe_remove_file
 
 logger = logging.getLogger(__name__)
+
+
+def _create_recordings_from_zip_upload(request, form, zip_file, group, split_long_files):
+    """Unpack a ZIP sent through the plain form upload into one recording per WAV, like the TUS upload."""
+    from .views_tus_upload import UploadFinalizeError, create_recordings_from_zip
+
+    is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    data = form.cleaned_data
+    base_kwargs = {
+        "recorded_date": data.get("recorded_date"),
+        "location": data.get("location", ""),
+        "equipment": data.get("equipment", ""),
+        "environmental_conditions": data.get("environmental_conditions", ""),
+        "species": data.get("species"),
+        "project": data["project"],
+        "created_by": request.user,
+        "group": group,
+    }
+
+    try:
+        recordings = create_recordings_from_zip(zip_file, base_kwargs, split_long_files)
+    except UploadFinalizeError as e:
+        if is_ajax:
+            return JsonResponse({"success": False, "error": str(e)})
+        messages.error(request, str(e))
+        return redirect("battycoda_app:create_recording")
+
+    if len(recordings) == 1:
+        redirect_url = reverse("battycoda_app:recording_detail", kwargs={"recording_id": recordings[0].id})
+    else:
+        redirect_url = reverse("battycoda_app:recording_list")
+    message = f"Successfully created {len(recordings)} recordings from {zip_file.name}"
+
+    if is_ajax:
+        return JsonResponse({"success": True, "message": message, "redirect_url": redirect_url})
+    messages.success(request, message)
+    return redirect(redirect_url)
 
 
 @login_required
@@ -42,6 +80,12 @@ def create_recording_view(request):
 
             # Get the uploaded WAV file
             wav_file = request.FILES.get("wav_file")
+
+            if wav_file:
+                is_zip = zipfile.is_zipfile(wav_file)
+                wav_file.seek(0)
+                if is_zip:
+                    return _create_recordings_from_zip_upload(request, form, wav_file, profile.group, split_long_files)
 
             # Check duration and split if needed
             if split_long_files and wav_file:
