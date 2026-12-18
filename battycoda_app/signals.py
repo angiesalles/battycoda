@@ -1,7 +1,6 @@
 from django.db import transaction
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
-from django.utils import timezone
 
 from .audio.task_modules.spectrogram.hdf5_generation import generate_recording_spectrogram
 from .models import (
@@ -71,21 +70,40 @@ def trigger_spectrogram_generation(sender, instance, **kwargs):
     transaction.on_commit(queue_task)
 
 
+@receiver(pre_save, sender=Segmentation)
+@receiver(pre_save, sender=ClassificationRun)
+@receiver(pre_save, sender=ClassifierTrainingJob)
+def remember_previous_status(sender, instance, **kwargs):
+    """Record the status stored before this save, so status notifications fire only on a change."""
+    if instance.pk is None:
+        instance._previous_status = None
+    else:
+        instance._previous_status = sender._base_manager.filter(pk=instance.pk).values_list("status", flat=True).first()
+
+
+def _status_became_final(instance, created):
+    """
+    True if this save moved the job to completed or failed.
+
+    Saves that leave the status unchanged (e.g. Segment.save() re-saving its segmentation,
+    count updates) don't notify, and neither do records created already completed
+    (imports, demo data).
+    """
+    if instance.status not in ("completed", "failed"):
+        return False
+    if created:
+        return instance.status == "failed"
+    return getattr(instance, "_previous_status", None) != instance.status
+
+
 @receiver(post_save, sender=Segmentation)
 def segmentation_status_changed(sender, instance, **kwargs):
     """
     Signal handler to create notifications when segmentation status changes to completed or failed
     """
-    # Skip notifications for segmentations created in the last minute with initial completed status
-    # This avoids generating notifications for demo data during user creation
-    created_just_now = instance.created_at > timezone.now() - timezone.timedelta(minutes=1)
-    first_save = kwargs.get("created", False)
-
-    # Only notify about real segmentation jobs, not demo data being created initially as completed
-    if created_just_now and first_save and instance.status == "completed":
+    if not _status_became_final(instance, kwargs.get("created", False)):
         return
 
-    # Only create notifications for status transitions to completed or failed
     if instance.status == "completed":
         # Create success notification
         Notification.add_segmentation_notification(user=instance.created_by, segmentation=instance, success=True)
@@ -99,16 +117,9 @@ def classification_run_status_changed(sender, instance, **kwargs):
     """
     Signal handler to create notifications when classification run status changes to completed or failed
     """
-    # Skip notifications for classification runs created in the last minute with initial completed status
-    # This avoids generating notifications for demo data during user creation
-    created_just_now = instance.created_at > timezone.now() - timezone.timedelta(minutes=1)
-    first_save = kwargs.get("created", False)
-
-    # Only notify about real classification runs, not demo data being created initially as completed
-    if created_just_now and first_save and instance.status == "completed":
+    if not _status_became_final(instance, kwargs.get("created", False)):
         return
 
-    # Only create notifications for status transitions to completed or failed
     if instance.status == "completed":
         # Create success notification
         Notification.add_classification_notification(
@@ -126,16 +137,9 @@ def training_job_status_changed(sender, instance, **kwargs):
     """
     Signal handler to create notifications when classifier training job status changes to completed or failed
     """
-    # Skip notifications for training jobs created in the last minute with initial completed status
-    # This avoids generating notifications for demo data during user creation
-    created_just_now = instance.created_at > timezone.now() - timezone.timedelta(minutes=1)
-    first_save = kwargs.get("created", False)
-
-    # Only notify about real training jobs, not demo data being created initially as completed
-    if created_just_now and first_save and instance.status == "completed":
+    if not _status_became_final(instance, kwargs.get("created", False)):
         return
 
-    # Only create notifications for status transitions to completed or failed
     if instance.status == "completed":
         # Create success notification
         Notification.add_training_notification(user=instance.created_by, training_job=instance, success=True)
