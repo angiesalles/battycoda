@@ -13,11 +13,15 @@ from django.contrib.auth.models import User
 from django.test import override_settings
 
 from battycoda_app.models import (
+    Call,
+    CallProbability,
+    ClassificationResult,
     ClassificationRun,
     Classifier,
     Group,
     Project,
     Recording,
+    Segment,
     Segmentation,
     SegmentationAlgorithm,
     Species,
@@ -227,6 +231,105 @@ class QueueProcessorTaskTests(CeleryTaskTestCase):
 
         self.assertEqual(result["status"], "success")
         mock_dummy_classifier.delay.assert_called_once_with(run.id)
+
+    def _make_dummy_run(self, status="queued"):
+        dummy_classifier, _ = Classifier.objects.get_or_create(
+            name="Dummy Classifier", defaults={"response_format": "full_probability"}
+        )
+        return ClassificationRun.objects.create(
+            name="Dummy Run",
+            segmentation=self.segmentation,
+            status=status,
+            created_by=self.user,
+            group=self.group,
+            classifier=dummy_classifier,
+            label_scheme=self.species,
+        )
+
+    @patch("battycoda_app.audio.task_modules.classification.run_classification.run_call_classification")
+    @patch("battycoda_app.audio.task_modules.classification.dummy_classifier.run_dummy_classifier")
+    def test_process_classification_queue_starts_all_dummy_runs_in_one_tick(self, mock_dummy, mock_run):
+        """Dummy runs skip the one-run-per-tick limit; other runs still go one at a time."""
+        from battycoda_app.audio.task_modules.queue_processor import (
+            process_classification_queue,
+        )
+
+        mock_run.delay.return_value = MagicMock(id="test-task-id")
+        dummy_runs = [self._make_dummy_run() for _ in range(3)]
+        knn = Classifier.objects.create(
+            name="KNN Test", response_format="full_probability", service_url="http://localhost:8001"
+        )
+        knn_runs = [
+            ClassificationRun.objects.create(
+                name=f"KNN Run {i}",
+                segmentation=self.segmentation,
+                status="queued",
+                created_by=self.user,
+                group=self.group,
+                classifier=knn,
+            )
+            for i in range(2)
+        ]
+
+        result = process_classification_queue()
+
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(sorted(c.args[0] for c in mock_dummy.delay.call_args_list), [r.id for r in dummy_runs])
+        mock_run.delay.assert_called_once_with(knn_runs[0].id)
+        for run in dummy_runs:
+            run.refresh_from_db()
+            self.assertEqual(run.status, "pending")
+        knn_runs[1].refresh_from_db()
+        self.assertEqual(knn_runs[1].status, "queued")
+
+    def test_queue_classification_run_runs_dummy_immediately(self):
+        """A queued dummy run completes in queue_classification_run, without waiting for the processor."""
+        from battycoda_app.audio.task_modules.queue_processor import (
+            queue_classification_run,
+        )
+
+        segments = [
+            Segment.objects.create(
+                segmentation=self.segmentation,
+                recording=self.recording,
+                onset=0.1 * i,
+                offset=0.1 * i + 0.05,
+                created_by=self.user,
+            )
+            for i in range(3)
+        ]
+        calls = [Call.objects.create(species=self.species, short_name=f"call_{i}") for i in range(4)]
+        run = self._make_dummy_run()
+
+        result = queue_classification_run(run.id)
+
+        self.assertEqual(result["status"], "success")
+        run.refresh_from_db()
+        self.assertEqual(run.status, "completed")
+        self.assertEqual(run.progress, 100)
+        results = ClassificationResult.objects.filter(classification_run=run)
+        self.assertEqual(sorted(results.values_list("segment_id", flat=True)), [s.id for s in segments])
+        probabilities = CallProbability.objects.filter(classification_result__classification_run=run)
+        self.assertEqual(probabilities.count(), len(segments) * len(calls))
+        self.assertEqual(set(probabilities.values_list("probability", flat=True)), {0.25})
+        for result_row in results:
+            self.assertEqual(sorted(result_row.probabilities.values_list("call_id", flat=True)), [c.id for c in calls])
+
+    @patch("battycoda_app.audio.task_modules.classification.dummy_classifier.run_dummy_classifier")
+    def test_queue_classification_run_skips_dummy_run_already_started(self, mock_dummy):
+        """If the queue processor already claimed a dummy run, it is not run a second time."""
+        from battycoda_app.audio.task_modules.queue_processor import (
+            queue_classification_run,
+        )
+
+        run = self._make_dummy_run(status="pending")
+
+        result = queue_classification_run(run.id)
+
+        self.assertEqual(result["status"], "success")
+        mock_dummy.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, "pending")
 
     def test_queue_classification_run_sets_status_to_queued(self):
         """Test that queue_classification_run sets the status to queued."""

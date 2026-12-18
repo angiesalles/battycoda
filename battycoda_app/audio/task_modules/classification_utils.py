@@ -13,6 +13,15 @@ logger = logging.getLogger(__name__)
 # Centralized configuration
 R_SERVER_URL = "http://localhost:8001"
 
+# The built-in classifier that gives every label the same probability. It does no
+# real work, so its runs are started immediately instead of waiting in the queue.
+DUMMY_CLASSIFIER_NAME = "Dummy Classifier"
+
+
+def is_dummy_classifier(classifier):
+    """Return True if runs of this classifier go to the dummy (equal-probability) task."""
+    return bool(classifier) and not classifier.is_cnn and classifier.name == DUMMY_CLASSIFIER_NAME
+
 
 class RServerTimeout(Exception):
     """Raised when an R server request times out.

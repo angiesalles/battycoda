@@ -3,6 +3,7 @@ Queue processor for managing sequential classification runs.
 
 This module handles the database-based queue system to prevent
 classification runs from running concurrently and causing resource conflicts.
+Dummy classifier runs need no resources and are started without waiting.
 """
 
 import logging
@@ -12,19 +13,60 @@ from django.db import transaction
 
 logger = logging.getLogger(__name__)
 
+# Upper bound on dummy runs started per queue tick, so one tick stays short.
+DUMMY_RUNS_PER_TICK = 500
+
+
+def _start_queued_dummy_runs():
+    """
+    Start queued Dummy Classifier runs all at once.
+
+    Dummy runs only write equal probabilities, so they skip the one-run-per-tick limit
+    that protects the R server and CNN models. Returns the IDs of the runs started.
+    """
+    from ...models.classification import ClassificationRun
+    from .classification.dummy_classifier import run_dummy_classifier
+    from .classification_utils import DUMMY_CLASSIFIER_NAME
+
+    with transaction.atomic():
+        run_ids = list(
+            ClassificationRun.objects.select_for_update(skip_locked=True, of=("self",))
+            .filter(status="queued", classifier__name=DUMMY_CLASSIFIER_NAME)
+            .order_by("created_at")
+            .values_list("id", flat=True)[:DUMMY_RUNS_PER_TICK]
+        )
+        ClassificationRun.objects.filter(id__in=run_ids).update(status="pending")
+
+    started = []
+    for run_id in run_ids:
+        try:
+            run_dummy_classifier.delay(run_id)
+            started.append(run_id)
+        except Exception as task_error:
+            ClassificationRun.objects.filter(id=run_id).update(
+                status="failed", error_message=f"Failed to start classification task: {task_error}"
+            )
+            logger.error(f"Error starting dummy classifier for run {run_id}: {task_error}")
+    return started
+
 
 @shared_task(bind=True, name="battycoda_app.audio.task_modules.queue_processor.process_classification_queue")
 def process_classification_queue(self):
     """
-    Process the classification queue by picking up queued ClassificationRuns
-    and processing them one at a time.
+    Process the classification queue: start all queued dummy runs, then pick up
+    the oldest other queued ClassificationRun (one per tick).
 
     This task should be run periodically (e.g., every 30 seconds) to
     ensure queued classification runs are processed.
     """
     from ...models.classification import ClassificationRun
+    from .classification_utils import is_dummy_classifier
 
     try:
+        dummy_run_ids = _start_queued_dummy_runs()
+        if dummy_run_ids:
+            logger.info(f"Started {len(dummy_run_ids)} queued dummy classifier runs")
+
         # Get the next queued run to process
         with transaction.atomic():
             # Use select_for_update to prevent race conditions
@@ -36,7 +78,8 @@ def process_classification_queue(self):
             )
 
             if not queued_run:
-                # No queued runs to process
+                if dummy_run_ids:
+                    return {"status": "success", "message": f"Started {len(dummy_run_ids)} dummy classifier runs"}
                 return {"status": "success", "message": "No queued runs found"}
 
             # Mark as pending before processing
@@ -52,7 +95,7 @@ def process_classification_queue(self):
                 from .cnn.predictor import run_cnn_classification
 
                 result = run_cnn_classification.delay(queued_run.id)
-            elif queued_run.classifier and queued_run.classifier.name == "Dummy Classifier":
+            elif is_dummy_classifier(queued_run.classifier):
                 # Use the dummy classifier task directly
                 from .classification.dummy_classifier import run_dummy_classifier
 
@@ -83,15 +126,25 @@ def queue_classification_run(self, classification_run_id):
     Add a ClassificationRun to the queue for processing.
 
     This is a lightweight task that just updates the status to "queued"
-    and lets the queue processor handle the actual classification.
+    and lets the queue processor handle the actual classification. Dummy
+    classifier runs are instant, so they are run right here instead.
 
     Args:
         classification_run_id: ID of the ClassificationRun to queue
     """
     from ...models.classification import ClassificationRun
+    from .classification.dummy_classifier import run_dummy_classifier
+    from .classification_utils import is_dummy_classifier
 
     try:
-        run = ClassificationRun.objects.get(id=classification_run_id)
+        run = ClassificationRun.objects.select_related("classifier").get(id=classification_run_id)
+
+        if is_dummy_classifier(run.classifier):
+            # Claim it atomically: the queue processor may have started it already.
+            if ClassificationRun.objects.filter(id=run.id, status="queued").update(status="pending"):
+                return run_dummy_classifier(run.id)
+            return {"status": "success", "message": f"Run {run.id} already started"}
+
         run.status = "queued"
         run.save(update_fields=["status"])
 
