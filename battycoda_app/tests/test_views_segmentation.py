@@ -17,7 +17,7 @@ from battycoda_app.tests.test_base import BattycodaTestCase
 
 class PickleImportTest(BattycodaTestCase):
     def setUp(self):
-        self.user = User.objects.create_user(username="importer")
+        self.user = User.objects.create_user(username="importer", email="importer@example.com")
         self.client.force_login(self.user)
         group = self.user.profile.group
         project = Project.objects.create(name="Clips", group=group, created_by=self.user)
@@ -77,7 +77,7 @@ class PickleImportTest(BattycodaTestCase):
 
     def test_other_group_cannot_import_via_either_url(self):
         existing = Segmentation.objects.create(recording=self.recording, created_by=self.user)
-        self.client.force_login(User.objects.create_user(username="other"))
+        self.client.force_login(User.objects.create_user(username="other", email="other@example.com"))
         for url in (self.url, reverse("battycoda_app:upload_pickle_to_segmentation", args=[existing.pk])):
             with self.subTest(url=url):
                 response = self.upload(url=url)

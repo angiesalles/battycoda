@@ -207,8 +207,6 @@ def simple_start_classification(request, segmentation_id):
         from battycoda_app.audio.task_modules.queue_processor import queue_classification_run
 
         task = queue_classification_run.delay(classification_run.id)
-        classification_run.task_id = task.id
-        classification_run.save(update_fields=["task_id"])
 
         return JsonResponse(
             {

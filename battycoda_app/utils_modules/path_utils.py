@@ -46,6 +46,21 @@ def get_r_server_path(local_path: str) -> str:
     return local_path.replace(base, r_base)
 
 
+def get_local_path_from_r_server_path(path: str) -> str:
+    """
+    Convert a path as the R server sees it back to the local filesystem path.
+
+    The inverse of get_r_server_path, e.g. '/app/data/models/x.RData' becomes
+    '/home/ubuntu/battycoda/data/models/x.RData' when R_SERVER_BASE_PATH is '/app'.
+    Paths outside R_SERVER_BASE_PATH are returned unchanged.
+    """
+    base = str(settings.BASE_DIR).rstrip("/")
+    r_base = str(getattr(settings, "R_SERVER_BASE_PATH", base)).rstrip("/")
+    if r_base != base and (path == r_base or path.startswith(r_base + "/")):
+        return base + path[len(r_base) :]
+    return path
+
+
 def get_r_server_tmp() -> str:
     """
     Get the temp directory path as the R server expects it.

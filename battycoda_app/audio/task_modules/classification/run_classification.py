@@ -10,11 +10,12 @@ import os
 from celery import shared_task
 from django.conf import settings
 
-from ....utils_modules.path_utils import get_r_server_path
+from ....utils_modules.path_utils import get_local_path_from_r_server_path, get_r_server_path
 from ..classification_utils import (
     check_r_server_connection,
     get_call_types,
     get_segments,
+    is_dummy_classifier,
     update_classification_run_status,
 )
 from .dummy_classifier import run_dummy_classifier
@@ -56,9 +57,13 @@ def run_call_classification(self, classification_run_id):
 
             return run_cnn_classification(classification_run_id)
 
-        # Check if this is the Dummy Classifier - route to dummy classifier logic
-        if classifier.name == "Dummy Classifier" or not classifier.service_url:
-            return run_dummy_classifier(self, classification_run_id)
+        if is_dummy_classifier(classifier):
+            return run_dummy_classifier(classification_run_id)
+
+        if not classifier.service_url:
+            error = f"Classifier '{classifier.name}' has no classification service configured"
+            update_classification_run_status(classification_run, "failed", error)
+            return {"status": "error", "message": error}
 
         # Validate prerequisites
         error = _validate_classification_prerequisites(classification_run, classifier)
@@ -203,11 +208,16 @@ def _process_all_batches(classification_run, classifier, recording, segments, ca
 
 
 def _get_model_path(classifier):
-    """Get the model path formatted for the R server."""
+    """
+    Get the model path formatted for the R server.
+
+    model_file is either relative to BASE_DIR (models trained in the app) or an absolute
+    path as the R server sees it (built-in models, e.g. /app/data/models/...).
+    """
     if not classifier.model_file:
         return None
 
-    model_file_path = classifier.model_file
+    model_file_path = get_local_path_from_r_server_path(classifier.model_file)
     model_path = os.path.join(settings.BASE_DIR, model_file_path)
 
     if not os.path.exists(model_path):

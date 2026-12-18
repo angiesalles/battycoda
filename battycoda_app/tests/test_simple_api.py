@@ -5,12 +5,13 @@ Tests for the Simple API endpoints.
 # Suppress noisy logs during tests
 import logging
 import secrets
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.test import Client
 from django.urls import reverse
 
-from battycoda_app.models import Group, Project
+from battycoda_app.models import ClassificationRun, Classifier, Group, Project, Recording, Segmentation
 from battycoda_app.models.organization import Species
 from battycoda_app.models.user import UserProfile
 from battycoda_app.tests.test_base import BattycodaTestCase
@@ -269,6 +270,49 @@ class ClassificationRunsListTests(SimpleAPITestCase):
 
         data = response.json()
         self.assertFalse(data["success"])
+
+
+class StartClassificationTests(SimpleAPITestCase):
+    """Tests for POST /simple-api/segmentations/<id>/classify/."""
+
+    def setUp(self):
+        super().setUp()
+        self.recording = Recording.all_objects.create(
+            name="API Recording",
+            species=self.group_species,
+            project=self.project,
+            group=self.group,
+            created_by=self.user,
+        )
+        self.segmentation = Segmentation.objects.create(
+            recording=self.recording, name="API Segmentation", created_by=self.user
+        )
+        self.classifier = Classifier.objects.create(
+            name="KNN API Test",
+            response_format="full_probability",
+            service_url="http://localhost:8001",
+            species=self.group_species,
+            group=self.group,
+            created_by=self.user,
+        )
+
+    def test_start_classification_queues_run_and_returns_task_id(self):
+        """Should create a queued run, queue it, and report success with the queue task id."""
+        from battycoda_app.audio.task_modules.queue_processor import queue_classification_run
+
+        url = self.get_api_url("start_classification", segmentation_id=self.segmentation.id)
+        with patch.object(queue_classification_run, "delay", return_value=MagicMock(id="queue-task-1")) as delay:
+            response = self.client.post(url, {"classifier_id": self.classifier.id})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertTrue(data["success"])
+        run = ClassificationRun.objects.get(segmentation=self.segmentation)
+        self.assertEqual(data["classification_run"]["id"], run.id)
+        self.assertEqual(data["classification_run"]["task_id"], "queue-task-1")
+        self.assertEqual(run.status, "queued")
+        self.assertEqual(run.label_scheme, self.group_species)
+        delay.assert_called_once_with(run.id)
 
 
 class TaskBatchesListTests(SimpleAPITestCase):

@@ -463,7 +463,35 @@ class RunClassificationTests(ClassificationTestCase):
         result = run_call_classification(classification_run.id)
 
         self.assertEqual(result["status"], "success")
-        mock_dummy.assert_called_once()
+        mock_dummy.assert_called_once_with(classification_run.id)
+
+    def test_run_classification_fails_clearly_without_service_url(self):
+        """A non-dummy classifier with no service URL fails with a clear message, not dummy results."""
+        from battycoda_app.audio.task_modules.classification.run_classification import run_call_classification
+
+        classifier = Classifier.objects.create(
+            name="KNN Unconfigured",
+            service_url="",
+            model_file="/app/data/models/unconfigured_knn_model.RData",
+        )
+        classification_run = ClassificationRun.objects.create(
+            name="Test Run",
+            segmentation=self.segmentation,
+            classifier=classifier,
+            status="queued",
+            created_by=self.user,
+            group=self.group,
+        )
+
+        result = run_call_classification(classification_run.id)
+
+        self.assertEqual(result["status"], "error")
+        classification_run.refresh_from_db()
+        self.assertEqual(classification_run.status, "failed")
+        self.assertEqual(
+            classification_run.error_message, "Classifier 'KNN Unconfigured' has no classification service configured"
+        )
+        self.assertFalse(classification_run.results.exists())
 
     @patch("battycoda_app.audio.task_modules.classification.run_classification.check_r_server_connection")
     @patch("os.path.exists")
@@ -571,6 +599,49 @@ class RunClassificationTests(ClassificationTestCase):
 
         result = _get_default_classifier(Classifier)
         self.assertEqual(result.id, r_direct.id)
+
+
+class ModelPathTests(ClassificationTestCase):
+    """Tests for _get_model_path with the R server's view of the project (R_SERVER_BASE_PATH)."""
+
+    def setUp(self):
+        super().setUp()
+        self.base_dir = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.base_dir, "data", "models"))
+        open(os.path.join(self.base_dir, "data", "models", "builtin_knn_model.RData"), "wb").close()
+        os.makedirs(os.path.join(self.base_dir, "media", "models"))
+        open(os.path.join(self.base_dir, "media", "models", "trained.RData"), "wb").close()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.base_dir, ignore_errors=True)
+
+    def _model_path(self, model_file):
+        from battycoda_app.audio.task_modules.classification.run_classification import _get_model_path
+
+        with self.settings(BASE_DIR=self.base_dir, R_SERVER_BASE_PATH="/app"):
+            return _get_model_path(Classifier(name="KNN", model_file=model_file))
+
+    def test_builtin_model_stored_as_r_server_path(self):
+        """Built-in classifiers store /app/... paths; they must pass the local existence check."""
+        self.assertEqual(
+            self._model_path("/app/data/models/builtin_knn_model.RData"), "/app/data/models/builtin_knn_model.RData"
+        )
+
+    def test_trained_model_stored_relative(self):
+        self.assertEqual(self._model_path("media/models/trained.RData"), "/app/media/models/trained.RData")
+
+    def test_missing_model_file_raises(self):
+        with self.assertRaisesRegex(ValueError, "Model file not found"):
+            self._model_path("/app/data/models/missing.RData")
+
+    def test_path_outside_r_server_base_is_unchanged(self):
+        from battycoda_app.utils_modules.path_utils import get_local_path_from_r_server_path
+
+        with self.settings(BASE_DIR=self.base_dir, R_SERVER_BASE_PATH="/app"):
+            self.assertEqual(get_local_path_from_r_server_path("/application/x.RData"), "/application/x.RData")
+            self.assertEqual(get_local_path_from_r_server_path("/app/x.RData"), f"{self.base_dir}/x.RData")
 
 
 class ClassificationUtilsTests(ClassificationTestCase):
