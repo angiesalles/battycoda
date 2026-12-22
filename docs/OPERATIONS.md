@@ -309,7 +309,7 @@ git pull
 
 # 2. Install Python dependencies (if changed)
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -r locked_requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 
 # 3. Build and deploy assets
 ./scripts/deploy.sh --migrate
@@ -320,6 +320,15 @@ sudo systemctl restart battycoda battycoda-celery battycoda-celery-beat
 # 5. Verify
 sudo systemctl status battycoda
 ```
+
+### Updating Python Packages
+`requirements.txt` holds the allowed version ranges and `locked_requirements.txt` the exact versions in production, which is also what GitHub checks for known security holes. To update, for example, Pillow and Django:
+```bash
+uv pip compile requirements.txt -o locked_requirements.txt --no-annotate --python-version 3.14 \
+  --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \
+  --upgrade-package pillow --upgrade-package django
+```
+All other packages keep their version. Remove the `+cpu` after the torch version, run all tests with the new versions, and stop the services while installing them on the server.
 
 ## Common Issues
 
