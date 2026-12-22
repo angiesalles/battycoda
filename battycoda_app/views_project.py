@@ -5,9 +5,11 @@ from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import ProjectForm
+from .models.classification import SegmentLabel
 from .models.organization import Project
 from .models.recording import Recording
 from .models.task import Task, TaskBatch
+from .utils_modules.label_summary import summarize_labels
 from .utils_modules.task_export_utils import generate_wide_segments_csv_rows
 
 # Set up logging
@@ -65,6 +67,7 @@ def project_detail_view(request, project_id):
         "tasks_total": tasks_list.count(),
         "batches_page": batches_page,
         "batches_total": batches_list.count(),
+        "label_summary": summarize_labels(SegmentLabel.objects.filter(segment__recording__project=project)),
     }
 
     return render(request, "projects/project_detail.html", context)

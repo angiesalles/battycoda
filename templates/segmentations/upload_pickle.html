@@ -37,6 +37,8 @@
                         <p><strong>Labels (optional):</strong> add a <code>"labels"</code> list to the dictionary format, with one label per segment, e.g.
                             <code>{"onsets": [0.1, 0.5], "offsets": [0.3, 0.7], "labels": ["DC", "CC"]}</code>.
                             Use the label names of the recording's label scheme, and <code>""</code> for unlabeled segments.</p>
+                        <p><strong>Original recording (optional):</strong> if this file is a clip cut from a longer recording, add its name, e.g.
+                            <code>"source_recording": "BAT2_20230426_100551.wav"</code>. Classifier training then keeps clips of one recording together.</p>
                     </div>
                     
                     <form method="post" enctype="multipart/form-data" id="pickle-upload-form">

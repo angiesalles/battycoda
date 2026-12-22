@@ -39,6 +39,12 @@ class ReadLabelsTests(SimpleTestCase):
         source.seek(0)
         self.assertEqual(process_pickle_file(source), ([0.0], [1.0]))
 
+    def test_source_recording_must_be_one_name(self):
+        for value in (["BAT2_1.wav"], 7, "x" * 256):
+            source = io.BytesIO(pickle.dumps({"onsets": [0], "offsets": [1], "source_recording": value}))
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "source_recording"):
+                read_pickle_segments(source)
+
     def test_invalid_labels_are_rejected(self):
         for labels, error in (
             (["DC"] * 3, "3 labels for 2 segments"),
@@ -102,6 +108,12 @@ class LabelImportTest(BattycodaTestCase):
         export = self.client.get(reverse("battycoda_app:export_project_segments_csv", args=[self.project.id]))
         rows = b"".join(export.streaming_content).decode().splitlines()
         self.assertEqual([row.split(",")[-3] for row in rows[1:]], ["DC", "LHQCFC"])
+
+    def test_batch_upload_remembers_the_original_recording(self):
+        pickle_data = {"onsets": [0], "offsets": [0.0185], "labels": ["DC"]}
+        self.batch_upload({"one.wav": pickle_data | {"source_recording": "BAT2_1.wav"}, "two.wav": pickle_data})
+        sources = Recording.objects.order_by("name").values_list("name", "source_recording")
+        self.assertEqual(list(sources), [("one", "BAT2_1.wav"), ("two", "")])
 
     def test_batch_upload_reports_a_whole_label_column_in_every_file(self):
         """Writing df["Label"] instead of the matching rows puts every label into every pickle."""

@@ -4,13 +4,13 @@ Views for listing and viewing recording details.
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Recording
 from .models.classification import SegmentLabel
 from .models.organization import Project
+from .utils_modules.label_summary import summarize_labels
 from .utils_modules.task_export_utils import generate_wide_segments_csv_rows
 from .views_recordings_duplicates import has_duplicate_recordings
 from .views_segmentation.spectrogram_data import get_spectrogram_status
@@ -121,18 +121,13 @@ def recording_detail_view(request, recording_id):
     spectrogram_info = get_spectrogram_status(recording)
     spectrogram_url = spectrogram_info.get("url")
 
-    scheme_label_summary = list(
-        SegmentLabel.objects.filter(segment__recording=recording)
-        .values("scheme__id", "scheme__name", "scheme__axis_label")
-        .annotate(labeled_count=Count("id"))
-        .order_by("scheme__name")
-    )
+    label_summary = summarize_labels(SegmentLabel.objects.filter(segment__recording=recording))
 
     context = {
         "recording": recording,
         "spectrogram_info": spectrogram_info,
         "spectrogram_url": spectrogram_url,
-        "scheme_label_summary": scheme_label_summary,
+        "label_summary": label_summary,
     }
 
     return render(request, "recordings/recording_detail.html", context)

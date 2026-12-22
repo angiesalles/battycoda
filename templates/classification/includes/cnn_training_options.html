@@ -68,7 +68,7 @@
                     {% endif %}
                 </select>
                 <div class="form-text text-muted">
-                    Recording-grouped splitting keeps all calls from the same WAV file on one side of the split.
+                    Recording-grouped splitting keeps all calls from the same recording on one side of the split. If each call is its own WAV file, this needs the original recording names (<code>source_recording</code> in the pickle files).
                 </div>
             </div>
 
@@ -76,7 +76,7 @@
             <div class="col-md-6" id="cnn-data-scope-group">
                 <label for="data_scope" class="form-label fw-semibold">Dataset Scope</label>
                 <select class="form-select" id="data_scope" name="data_scope">
-                    <option value="all" selected>All accessible task batches for {{ species.name }}</option>
+                    <option value="all" selected>All labeled calls for {{ species.name }}</option>
                     {% if species_projects %}
                     <option value="selected_projects">Filter to selected Projects</option>
                     {% endif %}
@@ -103,7 +103,7 @@
                                value="{{ proj.id }}" id="proj_scope_{{ proj.id }}" checked>
                         <label class="form-check-label" for="proj_scope_{{ proj.id }}">
                             {{ proj.name }}
-                            <span class="badge bg-secondary ms-1">{{ proj.labeled_count }} calls / {{ proj.batch_count }} batch{{ proj.batch_count|pluralize:"es" }}</span>
+                            <span class="badge bg-secondary ms-1">{{ proj.labeled_count }} calls{% if proj.batch_count %} / {{ proj.batch_count }} batch{{ proj.batch_count|pluralize:"es" }}{% endif %}</span>
                         </label>
                     </div>
                 </div>

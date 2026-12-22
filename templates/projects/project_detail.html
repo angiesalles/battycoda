@@ -24,6 +24,11 @@
         {% endif %}
     </div>
     
+    {% if label_summary %}
+    <h3>Labels in this Project</h3>
+    {% include "includes/label_summary.html" %}
+    {% endif %}
+
     <h3>Task Batches in this Project ({{ batches_total }} total)</h3>
     {% if batches_page %}
     <table style="width: 100%; border-collapse: collapse;">

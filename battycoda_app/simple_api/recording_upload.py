@@ -19,7 +19,7 @@ from ..audio.utils import get_audio_duration, read_pickle_segments, split_audio_
 from ..models import Project, Recording, Segment, Segmentation
 from ..models.organization import Species
 from ..utils_modules.cleanup import safe_cleanup_dir, safe_remove_file
-from ..utils_modules.label_import import save_imported_labels
+from ..utils_modules.label_import import save_imported_labels, save_source_recording
 from ..utils_modules.validation import safe_int
 from .auth import api_key_required
 
@@ -119,7 +119,7 @@ def _process_pickle_segmentation(pickle_file, recording, user):
 
         # Process the pickle file to extract onsets, offsets and labels
         duration = get_audio_duration(recording.wav_file.path)
-        onsets, offsets, labels = read_pickle_segments(pickle_file, max_duration=duration)
+        onsets, offsets, labels, source_recording = read_pickle_segments(pickle_file, max_duration=duration)
 
         # All or nothing: an error must not leave segments without their labels
         with transaction.atomic():
@@ -143,6 +143,7 @@ def _process_pickle_segmentation(pickle_file, recording, user):
                 )
                 for i, (onset, offset) in enumerate(zip(onsets, offsets, strict=True))
             ]
+            save_source_recording(recording, source_recording)
             label_result = save_imported_labels(segments, labels, recording.species, user)
 
         return {

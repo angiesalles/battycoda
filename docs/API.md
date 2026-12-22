@@ -175,6 +175,8 @@ A pickle dictionary can include a `labels` list next to `onsets` and `offsets`, 
 
 Labels are saved as `SegmentLabel` entries (`provenance="imported"`) in the recording's label scheme (`species_id`). `labels_imported` counts them. `label_warning` lists labels that are not in the scheme (saved as text only), or says that the recording has no label scheme (labels not saved). A `labels` list of the wrong length is an error.
 
+If the WAV file is a clip cut from a longer recording, the dictionary can also include `source_recording`, the name of that recording (one string per file). 1D-CNN training with a split by recording then keeps all clips of one original recording on the same side of the train/test split.
+
 ### 4. Classification Workflow
 
 #### Start Classification
@@ -257,7 +259,7 @@ Lists classification runs and their status.
 ```
 POST /simple-api/classification-runs/{run_id}/apply-results/?api_key={api_key}
 ```
-Explicitly resolves top predictions from a completed `ClassificationRun` into canonical `SegmentLabel` records (`provenance="ml_run"`) for the run's target `LabelScheme`. Existing human annotations (`provenance="human_task"`) are never overwritten.
+Explicitly resolves top predictions from a completed `ClassificationRun` into canonical `SegmentLabel` records (`provenance="ml_run"`) for the run's target `LabelScheme`. Existing human annotations (`provenance="human_task"`) and imported labels (`provenance="imported"`) are never overwritten.
 
 **Optional Parameters:**
 - `confidence_threshold`: Minimum top-label probability (`0`–`1`, default `0.0`) required to apply a prediction

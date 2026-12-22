@@ -65,6 +65,7 @@
                     <ul class="mb-0">
                         <li>Each pickle file should match a WAV file name (e.g., recording.wav.pickle)</li>
                         <li>Pickle files can also carry labels: add a <code>"labels"</code> list with one label per segment. Labels go into the default label scheme chosen below.</li>
+                        <li>If each WAV is a clip cut from a longer recording, add the name of that recording as <code>"source_recording"</code>. Classifier training then keeps clips of one recording together.</li>
                         <li>For best results, keep file names unique and descriptive</li>
                         <li>Files will be processed after upload completes</li>
                     </ul>

@@ -1,9 +1,10 @@
-"""Attach call labels that arrive together with imported segments."""
+"""Attach call labels and the original recording name that arrive together with imported segments."""
 
 from dataclasses import dataclass, field
 
 from ..models.classification import SegmentLabel
 from ..models.organization import Call
+from ..models.recording import Recording
 
 
 @dataclass
@@ -35,6 +36,14 @@ class LabelImportResult:
             shown = ", ".join(names[:10]) + (", ..." if len(names) > 10 else "")
             parts.append(f"These labels are not in the label scheme and were saved as text only: {shown}.")
         return " ".join(parts)
+
+
+def save_source_recording(recording, source_recording):
+    """Remember which original recording a clip was cut from, if the pickle file says so."""
+    if source_recording:
+        # update() skips the post_save signals, which would process the audio again
+        Recording.all_objects.filter(pk=recording.pk).update(source_recording=source_recording)
+        recording.source_recording = source_recording
 
 
 def save_imported_labels(segments, labels, scheme, user):

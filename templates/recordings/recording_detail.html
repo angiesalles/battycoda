@@ -81,6 +81,9 @@
                         <div id="metadataLabel" class="text-muted small mb-1 font-weight-bold">Recording Metadata</div>
                         <p id="speciesInfo" class="mb-1"><strong>Default Scheme / Species:</strong> {{ recording.species_display }}</p>
                         <p id="projectInfo" class="mb-1"><strong>Project:</strong> {{ recording.project.name }}</p>
+                        {% if recording.source_recording %}
+                        <p id="sourceRecordingInfo" class="mb-1"><strong>Clip from recording:</strong> {{ recording.source_recording }}</p>
+                        {% endif %}
                         {% if recording.recorded_date %}
                         <p id="dateInfo" class="mb-1"><strong>Date:</strong> {{ recording.recorded_date|date:"M d, Y" }}</p>
                         {% endif %}
@@ -92,6 +95,13 @@
                         {% endif %}
                     </div>
                     
+                    {% if label_summary %}
+                    <div id="labelSection" class="mb-3">
+                        <div class="text-muted small mb-1 font-weight-bold">Segment Labels</div>
+                        {% include "includes/label_summary.html" %}
+                    </div>
+                    {% endif %}
+
                     {% if recording.environmental_conditions %}
                     <div id="environmentalSection" class="mb-3">
                         <div id="environmentalLabel" class="text-muted small mb-1 font-weight-bold">Environmental Conditions</div>

@@ -13,7 +13,7 @@ from django.utils.html import escape
 
 from battycoda_app.audio.modules.file_utils import AudioDurationError, get_audio_duration, read_pickle_segments
 from battycoda_app.models import Recording, Segment, Segmentation
-from battycoda_app.utils_modules.label_import import save_imported_labels
+from battycoda_app.utils_modules.label_import import save_imported_labels, save_source_recording
 
 
 def _recording_duration(recording):
@@ -68,7 +68,7 @@ def upload_pickle_segments_view(request, recording_id=None, segmentation_id=None
 
     is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
     try:
-        onsets, offsets, labels = _read_segments(recording, request.FILES.get("pickle_file"))
+        onsets, offsets, labels, source_recording = _read_segments(recording, request.FILES.get("pickle_file"))
     except ValueError as exc:
         if is_ajax:
             return JsonResponse({"success": False, "error": str(exc)})
@@ -99,6 +99,7 @@ def upload_pickle_segments_view(request, recording_id=None, segmentation_id=None
             )
             segment.save(manual_edit=False)
             segments.append(segment)
+        save_source_recording(recording, source_recording)
         label_result = save_imported_labels(segments, labels, recording.species, request.user)
 
     noun = "segment" if len(onsets) == 1 else "segments"

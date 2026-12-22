@@ -25,12 +25,12 @@
                     <h4 class="mb-0">Train a Classifier from All {{ species.name }} Data</h4>
                 </div>
                 <div class="card-body">
-                    {% if labeled_task_count < 5 %}
+                    {% if labeled_call_count < 5 %}
                     <div class="alert alert-danger">
                         <h5 class="alert-heading">Insufficient Training Data</h5>
-                        <p>Only {{ labeled_task_count }} labeled tasks found for {{ species.name }}. At least 5 labeled tasks are required for training a classifier.</p>
+                        <p>Only {{ labeled_call_count }} labeled calls found for {{ species.name }}. At least 5 labeled calls are required for training a classifier.</p>
                         <hr>
-                        <p class="mb-0">Label more tasks for this species before training a classifier.</p>
+                        <p class="mb-0">Label more tasks for this species, or import segments with labels, before training a classifier.</p>
                     </div>
                     {% else %}
                     <form method="post">
@@ -48,22 +48,22 @@
                         <div class="mb-3">
                             <label for="description" class="form-label">Description</label>
                             <textarea class="form-control" id="description" name="description" rows="3"
-                                     placeholder="Classifier trained on all labeled data for {{ species.name }}">Classifier trained on {{ labeled_task_count }} labeled tasks for {{ species.name }} from {{ batch_count }} task batch{{ batch_count|pluralize:"es" }}.</textarea>
+                                     placeholder="Classifier trained on all labeled data for {{ species.name }}">Classifier trained on {{ labeled_call_count }} labeled calls for {{ species.name }}.</textarea>
                             <div class="form-text text-muted">Provide details about this classifier for future reference</div>
                         </div>
 
                         <div class="mb-3">
                             <label for="algorithm_type" class="form-label">Algorithm Type</label>
                             <select class="form-select" id="algorithm_type" name="algorithm_type">
-                                <option value="knn">K-Nearest Neighbors (KNN)</option>
-                                <option value="lda">Linear Discriminant Analysis (LDA)</option>
-                                <option value="cnn">1D-CNN (Waveform Deep Learning)</option>
+                                <option value="knn"{% if labeled_task_count < 5 %} disabled{% endif %}>K-Nearest Neighbors (KNN)</option>
+                                <option value="lda"{% if labeled_task_count < 5 %} disabled{% endif %}>Linear Discriminant Analysis (LDA)</option>
+                                <option value="cnn"{% if labeled_task_count < 5 %} selected{% endif %}>1D-CNN (Waveform Deep Learning)</option>
                             </select>
                             <div class="form-text text-muted">
                                 <ul class="mb-0">
                                     <li><strong>K-Nearest Neighbors (KNN):</strong> Works well with small to medium datasets, fast predictions</li>
                                     <li><strong>Linear Discriminant Analysis (LDA):</strong> Better for larger datasets, handles class imbalance well</li>
-                                    <li><strong>1D-CNN (Waveform Deep Learning):</strong> End-to-end waveform network with leakage-safe recording splits, project/batch filtering, and fine-tuning</li>
+                                    <li><strong>1D-CNN (Waveform Deep Learning):</strong> End-to-end waveform network with leakage-safe recording splits, project/batch filtering, and fine-tuning. The only algorithm that also uses imported labels.</li>
                                 </ul>
                             </div>
                         </div>
@@ -92,14 +92,20 @@
                                         {% endif %}
                                     </td>
                                 </tr>
+                                {% if imported_label_count %}
+                                <tr>
+                                    <th>Imported Labels</th>
+                                    <td><span class="badge bg-success">{{ imported_label_count }}</span> <small class="text-muted">used by 1D-CNN only</small></td>
+                                </tr>
+                                {% endif %}
                                 <tr>
                                     <th>Task Batches</th>
                                     <td>{{ batch_count }}</td>
                                 </tr>
-                                {% if labeled_task_count > 5000 %}
+                                {% if labeled_call_count > 5000 %}
                                 <tr>
                                     <th>Training Sample</th>
-                                    <td>5,000 tasks (stratified sample from {{ labeled_task_count }})</td>
+                                    <td>5,000 calls (stratified sample from {{ labeled_call_count }})</td>
                                 </tr>
                                 {% endif %}
                             </table>
@@ -109,8 +115,8 @@
                             <h5 class="alert-heading">Training Process</h5>
                             <p>When you start this training job:</p>
                             <ol class="mb-0">
-                                <li>The system collects all labeled tasks for {{ species.name }} across {{ batch_count }} task batch{{ batch_count|pluralize:"es" }}</li>
-                                <li>Audio segments are extracted from each task's recording</li>
+                                <li>The system collects all labeled tasks for {{ species.name }} across {{ batch_count }} task batch{{ batch_count|pluralize:"es" }}{% if imported_label_count %}, and for 1D-CNN also {{ imported_label_count }} imported label{{ imported_label_count|pluralize }}{% endif %}</li>
+                                <li>Audio segments are extracted from each call's recording</li>
                                 <li>A machine learning model is trained on these features</li>
                                 <li>The model is saved and made available for future classification runs</li>
                             </ol>

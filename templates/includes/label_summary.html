@@ -1,0 +1,9 @@
+{% comment %}Labels of the segments on this page, from utils_modules.label_summary.summarize_labels.{% endcomment %}
+{% for scheme in label_summary %}
+<p class="mb-1">
+    <strong>{{ scheme.name }}{% if scheme.axis_label %} ({{ scheme.axis_label }}){% endif %}:</strong>
+    {% for label in scheme.labels %}
+    <span class="badge bg-success me-1">{{ label.text }}: {{ label.count }}</span>
+    {% endfor %}
+</p>
+{% endfor %}

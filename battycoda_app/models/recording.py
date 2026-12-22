@@ -45,6 +45,12 @@ class Recording(models.Model):
     spectrogram_file = models.CharField(
         max_length=255, blank=True, default="", help_text="Filename of the generated spectrogram PNG"
     )
+    source_recording = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Name of the original recording, if this file is a clip cut from a longer one",
+    )
     hidden = models.BooleanField(
         default=False, help_text="Hidden recordings are temporary previews that don't appear in normal lists"
     )

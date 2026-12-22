@@ -11,7 +11,7 @@ from django.db import transaction
 from ..audio.utils import get_audio_duration, read_pickle_segments, split_audio_file
 from ..models import Recording, Segment, Segmentation
 from ..utils_modules.cleanup import safe_remove_file
-from ..utils_modules.label_import import save_imported_labels
+from ..utils_modules.label_import import save_imported_labels, save_source_recording
 
 
 def process_wav_with_splitting(wav_path, metadata, user, profile):
@@ -136,7 +136,7 @@ def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, use
         )
 
         duration = get_audio_duration(recording.wav_file.path)
-        onsets, offsets, labels = read_pickle_segments(pickle_file, max_duration=duration)
+        onsets, offsets, labels, source_recording = read_pickle_segments(pickle_file, max_duration=duration)
 
         segmentation = Segmentation.objects.create(
             recording=recording,
@@ -164,4 +164,5 @@ def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, use
         segmentation.segments_created = len(segments)
         segmentation.save()
 
+        save_source_recording(recording, source_recording)
         return len(segments), save_imported_labels(segments, labels, recording.species, user)

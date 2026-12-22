@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 
+from battycoda_app.audio.task_modules.cnn.splitting import get_imported_labels
 from battycoda_app.models.classification import Classifier, ClassifierTrainingJob
 from battycoda_app.models.organization import Species
 from battycoda_app.models.task import Task, TaskBatch
@@ -201,6 +202,9 @@ def select_species_for_training_view(request):
             )
             total_count = Task.objects.filter(species=species, created_by=request.user).count()
 
+        imported_count = get_imported_labels(species, group=profile.group, user=request.user).count()
+        labeled_count += imported_count
+        total_count += imported_count
         if total_count == 0:
             continue
 
@@ -226,10 +230,10 @@ def select_species_for_training_view(request):
         "parent_name": "Classifiers",
         "th1": "Species",
         "th2": "Type",
-        "th3": "Labeled/Total Tasks",
+        "th3": "Labeled/Total Calls",
         "show_count": True,
-        "info_message": "Select a species to train a classifier using all labeled tasks across all task batches for that species.",
-        "empty_message": "No species with labeled tasks found.",
+        "info_message": "Select a species to train a classifier using all labeled tasks and all imported labels for that species.",
+        "empty_message": "No species with labeled calls found.",
         "items": items,
     }
 
@@ -258,6 +262,9 @@ def create_classifier_from_species_view(request, species_id):
         ).exclude(label="")
 
     labeled_task_count = labeled_tasks.count()
+    imported_labels = get_imported_labels(species, group=profile.group, user=request.user)
+    imported_label_count = imported_labels.count()
+    labeled_call_count = labeled_task_count + imported_label_count
 
     # Count distinct batches contributing data
     batch_count = labeled_tasks.values("batch").distinct().count()
@@ -291,6 +298,13 @@ def create_classifier_from_species_view(request, species_id):
             )
             entry["labeled_count"] += batch.labeled_count
             entry["batch_count"] += 1
+    for project_id, project_name, count in imported_labels.values_list(
+        "segment__recording__project_id", "segment__recording__project__name"
+    ).annotate(Count("id")):
+        entry = project_totals.setdefault(
+            project_id, {"id": project_id, "name": project_name, "labeled_count": 0, "batch_count": 0}
+        )
+        entry["labeled_count"] += count
     species_projects = sorted(project_totals.values(), key=lambda p: p["name"].lower())
     allowed_project_ids = set(project_totals.keys())
 
@@ -300,11 +314,18 @@ def create_classifier_from_species_view(request, species_id):
         response_format = request.POST.get("response_format", "full_probability")
         algorithm_type = request.POST.get("algorithm_type", "knn")
 
-        if labeled_task_count < 5:
-            messages.error(request, "At least 5 labeled tasks are required for training.")
+        is_cnn = algorithm_type.lower() == "cnn"
+        if is_cnn and labeled_call_count < 5:
+            messages.error(request, "At least 5 labeled calls are required for training.")
             return redirect("battycoda_app:select_species_for_training")
+        if not is_cnn and labeled_task_count < 5:
+            messages.error(
+                request,
+                "KNN and LDA need at least 5 labeled annotation tasks. Choose 1D-CNN to train on imported labels.",
+            )
+            return redirect("battycoda_app:create_classifier_from_species", species_id=species_id)
 
-        if algorithm_type.lower() == "cnn":
+        if is_cnn:
             cnn_params, cnn_err = parse_cnn_training_parameters(
                 request,
                 request.user,
@@ -349,6 +370,8 @@ def create_classifier_from_species_view(request, species_id):
     context = {
         "species": species,
         "labeled_task_count": labeled_task_count,
+        "imported_label_count": imported_label_count,
+        "labeled_call_count": labeled_call_count,
         "batch_count": batch_count,
         "species_batches": species_batches,
         "species_projects": species_projects,

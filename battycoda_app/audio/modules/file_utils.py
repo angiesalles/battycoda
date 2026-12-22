@@ -268,16 +268,17 @@ def _to_label_list(data, filename):
     return labels
 
 
-# SegmentLabel.label_text column size
+# Column size of SegmentLabel.label_text and Recording.source_recording
 MAX_LABEL_LENGTH = 255
 
 
 class PickleSegments(NamedTuple):
-    """Segments read from a pickle file. labels is None if the file has none."""
+    """Contents of a pickle file. labels is None and source_recording is "" if the file has none."""
 
     onsets: list[float]
     offsets: list[float]
     labels: list[str] | None
+    source_recording: str = ""
 
 
 def process_pickle_file(pickle_file, max_duration=None):
@@ -287,7 +288,8 @@ def process_pickle_file(pickle_file, max_duration=None):
 
 
 def read_pickle_segments(pickle_file, max_duration=None):
-    """Process a pickle file that contains onset and offset data, and optionally labels.
+    """Process a pickle file that contains onset and offset data, and optionally labels
+    and the name of the original recording this clip was cut from.
 
     Args:
         pickle_file: A file-like object containing pickle-serialized data
@@ -318,8 +320,17 @@ def read_pickle_segments(pickle_file, max_duration=None):
 
         # Extract onsets and offsets based on data format
         labels = None
+        source_recording = ""
         if isinstance(pickle_data, dict):
             labels = pickle_data.get("labels")
+            source_recording = pickle_data.get("source_recording")
+            if source_recording is None:
+                source_recording = ""
+            if not isinstance(source_recording, str) or len(source_recording) > MAX_LABEL_LENGTH:
+                raise ValueError(
+                    f"Pickle file '{os.path.basename(filename)}': 'source_recording' must be one name "
+                    f"of at most {MAX_LABEL_LENGTH} characters."
+                )
             onsets = pickle_data.get("onsets", [])
             offsets = pickle_data.get("offsets", [])
         elif isinstance(pickle_data, list) and len(pickle_data) >= 2:
@@ -372,7 +383,7 @@ def read_pickle_segments(pickle_file, max_duration=None):
             except ValueError as e:
                 raise ValueError(f"Pickle file '{os.path.basename(filename)}': Segment {i + 1}: {e}") from e
 
-        return PickleSegments(onsets, offsets, labels)
+        return PickleSegments(onsets, offsets, labels, source_recording.strip())
 
     except ValueError:
         # Re-raise ValueError as-is (already has filename context)

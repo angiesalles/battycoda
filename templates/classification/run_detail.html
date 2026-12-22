@@ -158,7 +158,7 @@
                                 <div class="mb-3 p-3 bg-light rounded border">
                                     <h6 class="mb-2"><i class="fas fa-check-double me-1"></i> Apply Predictions to Segment Labels</h6>
                                     <p class="small text-muted mb-2">
-                                        Explicitly commit predictions above a confidence threshold to this segmentation's canonical <strong>{{ target_scheme.effective_axis_label|default:"Label" }}</strong> ledger (existing human annotations are always preserved). Currently resolved on this scheme: <strong>{{ applied_total }}</strong> segment(s).
+                                        Explicitly commit predictions above a confidence threshold to this segmentation's canonical <strong>{{ target_scheme.effective_axis_label|default:"Label" }}</strong> ledger (existing human annotations and imported labels are always preserved). Currently resolved on this scheme: <strong>{{ applied_total }}</strong> segment(s).
                                     </p>
                                     <form method="post" action="{% url 'battycoda_app:apply_classification_results' run_id=run.id %}" class="d-flex align-items-center gap-2">
                                         {% csrf_token %}

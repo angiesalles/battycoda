@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..audio.utils import read_pickle_segments
 from ..models import Recording, Segment, Segmentation
-from ..utils_modules.label_import import save_imported_labels
+from ..utils_modules.label_import import save_imported_labels, save_source_recording
 from .auth import api_key_required
 
 
@@ -58,7 +58,9 @@ def upload_pickle_segmentation(request, recording_id):
                             recording_duration = float(f.attrs["duration"])
 
                 # Process the pickle file to extract onsets, offsets and labels with validation
-                onsets, offsets, labels = read_pickle_segments(pickle_file, max_duration=recording_duration)
+                onsets, offsets, labels, source_recording = read_pickle_segments(
+                    pickle_file, max_duration=recording_duration
+                )
 
                 # Create a new segmentation
                 segmentation = Segmentation.objects.create(
@@ -87,6 +89,7 @@ def upload_pickle_segmentation(request, recording_id):
                 # Update segments count
                 segmentation.segments_created = len(segments)
                 segmentation.save()
+                save_source_recording(recording, source_recording)
                 label_result = save_imported_labels(segments, labels, recording.species, user)
 
                 return JsonResponse(

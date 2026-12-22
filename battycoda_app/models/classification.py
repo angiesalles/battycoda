@@ -399,6 +399,10 @@ class SegmentLabel(models.Model):
         return f"Segment #{self.segment_id} [{self.scheme.effective_axis_label}={self.label_text}]"
 
 
+# A label is never replaced by one from a less trusted source. Sources not listed are automated.
+LABEL_TRUST = {"human_task": 2, "imported": 1}
+
+
 def upsert_segment_label(
     *,
     segment_id: int,
@@ -412,7 +416,7 @@ def upsert_segment_label(
     updated_by_id: int | None = None,
     overwrite_human: bool = False,
 ) -> tuple[SegmentLabel | None, bool]:
-    """Create or update a SegmentLabel while protecting human annotations from automated overwrites."""
+    """Create or update a SegmentLabel while protecting human and imported labels from automated overwrites."""
     cleaned = (label_text or "").strip()
     if not segment_id or not scheme_id or not cleaned:
         return None, False
@@ -421,7 +425,8 @@ def upsert_segment_label(
         label_id = Call.objects.filter(species_id=scheme_id, short_name=cleaned).values_list("id", flat=True).first()
 
     existing = SegmentLabel.objects.filter(segment_id=segment_id, scheme_id=scheme_id).first()
-    if existing and existing.provenance == "human_task" and provenance != "human_task" and not overwrite_human:
+    less_trusted = existing and LABEL_TRUST.get(provenance, 0) < LABEL_TRUST.get(existing.provenance, 0)
+    if less_trusted and not overwrite_human:
         return existing, False
 
     defaults = {
