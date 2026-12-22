@@ -8,8 +8,9 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from ..audio.utils import process_pickle_file
+from ..audio.utils import read_pickle_segments
 from ..models import Recording, Segment, Segmentation
+from ..utils_modules.label_import import save_imported_labels
 from .auth import api_key_required
 
 
@@ -56,8 +57,8 @@ def upload_pickle_segmentation(request, recording_id):
                         with h5py.File(h5_path, "r") as f:
                             recording_duration = float(f.attrs["duration"])
 
-                # Process the pickle file to extract onsets and offsets with validation
-                onsets, offsets = process_pickle_file(pickle_file, max_duration=recording_duration)
+                # Process the pickle file to extract onsets, offsets and labels with validation
+                onsets, offsets, labels = read_pickle_segments(pickle_file, max_duration=recording_duration)
 
                 # Create a new segmentation
                 segmentation = Segmentation.objects.create(
@@ -70,21 +71,23 @@ def upload_pickle_segmentation(request, recording_id):
                 )
 
                 # Create individual segments
-                segments_created = 0
+                segments = []
                 for i, (onset, offset) in enumerate(zip(onsets, offsets, strict=True)):
-                    Segment.objects.create(
-                        recording=recording,
-                        segmentation=segmentation,
-                        name=f"Segment {i + 1}",
-                        onset=float(onset),
-                        offset=float(offset),
-                        created_by=user,
+                    segments.append(
+                        Segment.objects.create(
+                            recording=recording,
+                            segmentation=segmentation,
+                            name=f"Segment {i + 1}",
+                            onset=float(onset),
+                            offset=float(offset),
+                            created_by=user,
+                        )
                     )
-                    segments_created += 1
 
                 # Update segments count
-                segmentation.segments_created = segments_created
+                segmentation.segments_created = len(segments)
                 segmentation.save()
+                label_result = save_imported_labels(segments, labels, recording.species, user)
 
                 return JsonResponse(
                     {
@@ -93,7 +96,9 @@ def upload_pickle_segmentation(request, recording_id):
                         "segmentation": {
                             "id": segmentation.id,
                             "name": segmentation.name,
-                            "segments_count": segments_created,
+                            "segments_count": len(segments),
+                            "labels_imported": label_result.imported,
+                            "label_warning": label_result.warning,
                             "created_at": segmentation.created_at.isoformat(),
                         },
                     }

@@ -15,10 +15,11 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from ..audio.utils import get_audio_duration, process_pickle_file, split_audio_file
+from ..audio.utils import get_audio_duration, read_pickle_segments, split_audio_file
 from ..models import Project, Recording, Segment, Segmentation
 from ..models.organization import Species
 from ..utils_modules.cleanup import safe_cleanup_dir, safe_remove_file
+from ..utils_modules.label_import import save_imported_labels
 from ..utils_modules.validation import safe_int
 from .auth import api_key_required
 
@@ -116,41 +117,40 @@ def _process_pickle_segmentation(pickle_file, recording, user):
         # Reset file pointer to beginning
         pickle_file.seek(0)
 
-        # Process the pickle file to extract onsets and offsets
+        # Process the pickle file to extract onsets, offsets and labels
         duration = get_audio_duration(recording.wav_file.path)
-        onsets, offsets = process_pickle_file(pickle_file, max_duration=duration)
+        onsets, offsets, labels = read_pickle_segments(pickle_file, max_duration=duration)
 
-        # Create a new segmentation
-        segmentation = Segmentation.objects.create(
-            recording=recording,
-            name="API Upload Segmentation",
-            algorithm=None,  # Manual/imported segmentation
-            status="completed",
-            created_by=user,
-            segments_created=len(onsets),
-        )
-
-        # Create individual segments
-        segments_created = 0
-        for i, (onset, offset) in enumerate(zip(onsets, offsets, strict=True)):
-            Segment.objects.create(
+        # All or nothing: an error must not leave segments without their labels
+        with transaction.atomic():
+            segmentation = Segmentation.objects.create(
                 recording=recording,
-                segmentation=segmentation,
-                name=f"Segment {i + 1}",
-                onset=float(onset),
-                offset=float(offset),
+                name="API Upload Segmentation",
+                algorithm=None,  # Manual/imported segmentation
+                status="completed",
                 created_by=user,
+                segments_created=len(onsets),
             )
-            segments_created += 1
 
-        # Update segments count
-        segmentation.segments_created = segments_created
-        segmentation.save()
+            segments = [
+                Segment.objects.create(
+                    recording=recording,
+                    segmentation=segmentation,
+                    name=f"Segment {i + 1}",
+                    onset=onset,
+                    offset=offset,
+                    created_by=user,
+                )
+                for i, (onset, offset) in enumerate(zip(onsets, offsets, strict=True))
+            ]
+            label_result = save_imported_labels(segments, labels, recording.species, user)
 
         return {
             "id": segmentation.id,
             "name": segmentation.name,
-            "segments_count": segments_created,
+            "segments_count": len(segments),
+            "labels_imported": label_result.imported,
+            "label_warning": label_result.warning,
             "created_at": segmentation.created_at.isoformat(),
         }
 

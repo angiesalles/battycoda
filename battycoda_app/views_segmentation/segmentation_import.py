@@ -11,8 +11,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import escape
 
-from battycoda_app.audio.modules.file_utils import AudioDurationError, get_audio_duration, process_pickle_file
+from battycoda_app.audio.modules.file_utils import AudioDurationError, get_audio_duration, read_pickle_segments
 from battycoda_app.models import Recording, Segment, Segmentation
+from battycoda_app.utils_modules.label_import import save_imported_labels
 
 
 def _recording_duration(recording):
@@ -42,7 +43,7 @@ def _read_segments(recording, pickle_file):
         raise ValueError(
             "Could not read the recording duration. Check the WAV file before importing segments."
         ) from exc
-    return process_pickle_file(pickle_file, max_duration=duration)
+    return read_pickle_segments(pickle_file, max_duration=duration)
 
 
 @login_required
@@ -67,7 +68,7 @@ def upload_pickle_segments_view(request, recording_id=None, segmentation_id=None
 
     is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
     try:
-        onsets, offsets = _read_segments(recording, request.FILES.get("pickle_file"))
+        onsets, offsets, labels = _read_segments(recording, request.FILES.get("pickle_file"))
     except ValueError as exc:
         if is_ajax:
             return JsonResponse({"success": False, "error": str(exc)})
@@ -86,6 +87,7 @@ def upload_pickle_segments_view(request, recording_id=None, segmentation_id=None
         )
         # Resolve before committing so a broken link cannot leave a saved import behind.
         detail_url = reverse("battycoda_app:segmentation_detail", kwargs={"segmentation_id": segmentation.id})
+        segments = []
         for i, (onset, offset) in enumerate(zip(onsets, offsets, strict=True), start=1):
             segment = Segment(
                 recording=recording,
@@ -96,9 +98,16 @@ def upload_pickle_segments_view(request, recording_id=None, segmentation_id=None
                 created_by=request.user,
             )
             segment.save(manual_edit=False)
+            segments.append(segment)
+        label_result = save_imported_labels(segments, labels, recording.species, request.user)
 
     noun = "segment" if len(onsets) == 1 else "segments"
     message = f"Successfully created {len(onsets)} {noun} from the pickle file."
+    if label_result.imported:
+        message += f" Imported {label_result.imported} segment labels."
+    if label_result.warning:
+        # The toast renders HTML, and labels come from the uploaded file.
+        message += f" {escape(label_result.warning)}"
     if is_ajax:
         return JsonResponse({"success": True, "message": message, "redirect_url": detail_url})
     messages.success(request, message)

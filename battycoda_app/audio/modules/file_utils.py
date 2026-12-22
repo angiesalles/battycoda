@@ -8,6 +8,7 @@ import os
 import pickle
 import tempfile
 import traceback
+from typing import NamedTuple
 
 import numpy as np
 import soundfile as sf
@@ -249,8 +250,44 @@ def _to_float_list(data):
     return [float(x) for x in data]
 
 
+def _to_label_list(data, filename):
+    """Convert the optional labels of a pickle file to stripped strings ("" means unlabeled)."""
+    if isinstance(data, np.ndarray):
+        data = data.tolist()
+    if not isinstance(data, (list, tuple)):
+        raise ValueError(f"Pickle file '{filename}': 'labels' must be a list with one label per segment.")
+
+    labels = []
+    for value in data:
+        # Spreadsheet exports use NaN for empty cells.
+        is_empty = value is None or (isinstance(value, float) and np.isnan(value))
+        label = "" if is_empty else str(value).strip()
+        if len(label) > MAX_LABEL_LENGTH:
+            raise ValueError(f"Pickle file '{filename}': Labels can have at most {MAX_LABEL_LENGTH} characters.")
+        labels.append(label)
+    return labels
+
+
+# SegmentLabel.label_text column size
+MAX_LABEL_LENGTH = 255
+
+
+class PickleSegments(NamedTuple):
+    """Segments read from a pickle file. labels is None if the file has none."""
+
+    onsets: list[float]
+    offsets: list[float]
+    labels: list[str] | None
+
+
 def process_pickle_file(pickle_file, max_duration=None):
-    """Process a pickle file that contains onset and offset data.
+    """Read only the onsets and offsets of a pickle file. See read_pickle_segments."""
+    segments = read_pickle_segments(pickle_file, max_duration=max_duration)
+    return segments.onsets, segments.offsets
+
+
+def read_pickle_segments(pickle_file, max_duration=None):
+    """Process a pickle file that contains onset and offset data, and optionally labels.
 
     Args:
         pickle_file: A file-like object containing pickle-serialized data
@@ -258,7 +295,7 @@ def process_pickle_file(pickle_file, max_duration=None):
                      all segments are within recording bounds.
 
     Returns:
-        tuple: (onsets, offsets) as lists of floats
+        PickleSegments: onsets and offsets as lists of floats, labels as a list of strings or None
 
     Raises:
         ValueError: If the pickle file format is not recognized, contains invalid data,
@@ -280,7 +317,9 @@ def process_pickle_file(pickle_file, max_duration=None):
             ) from e
 
         # Extract onsets and offsets based on data format
+        labels = None
         if isinstance(pickle_data, dict):
+            labels = pickle_data.get("labels")
             onsets = pickle_data.get("onsets", [])
             offsets = pickle_data.get("offsets", [])
         elif isinstance(pickle_data, list) and len(pickle_data) >= 2:
@@ -318,6 +357,14 @@ def process_pickle_file(pickle_file, max_duration=None):
                 f"In pickle file '{os.path.basename(filename)}': Onsets and offsets lists must have the same length."
             )
 
+        if labels is not None:
+            labels = _to_label_list(labels, os.path.basename(filename))
+            if len(labels) != len(onsets):
+                raise ValueError(
+                    f"Pickle file '{os.path.basename(filename)}' has {len(labels)} labels for {len(onsets)} segments. "
+                    f"'labels' must contain exactly one label per segment."
+                )
+
         # Basic validity must also be checked when the caller has no duration yet.
         for i, (onset, offset) in enumerate(zip(onsets, offsets, strict=True)):
             try:
@@ -325,7 +372,7 @@ def process_pickle_file(pickle_file, max_duration=None):
             except ValueError as e:
                 raise ValueError(f"Pickle file '{os.path.basename(filename)}': Segment {i + 1}: {e}") from e
 
-        return onsets, offsets
+        return PickleSegments(onsets, offsets, labels)
 
     except ValueError:
         # Re-raise ValueError as-is (already has filename context)

@@ -107,10 +107,17 @@ def segmentation_detail_view(request, segmentation_id):
 
     # Load all segments for JavaScript (frontend handles filtering/pagination)
     # For very large segmentations, we limit to first 10000 segments to avoid memory issues
-    all_segments = segments_queryset[:10000]
+    all_segments = segments_queryset.prefetch_related("segment_labels")[:10000]
     segments_json = []
     for segment in all_segments:
-        segments_json.append({"id": segment.id, "onset": segment.onset, "offset": segment.offset})
+        segments_json.append(
+            {
+                "id": segment.id,
+                "onset": segment.onset,
+                "offset": segment.offset,
+                "label": ", ".join(label.label_text for label in segment.segment_labels.all()),
+            }
+        )
 
     # Get total segment count for context
     total_segments_count = segments_queryset.count()
@@ -120,7 +127,8 @@ def segmentation_detail_view(request, segmentation_id):
 
     context = {
         "recording": recording,
-        "segments_json": json.dumps(segments_json),
+        # Embedded in a <script> block, and labels can contain any text
+        "segments_json": json.dumps(segments_json).replace("<", "\\u003c"),
         "total_segments_count": total_segments_count,
         "active_segmentation": segmentation_info,
         "segmentation": segmentation,

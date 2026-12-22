@@ -16,6 +16,7 @@ from django.utils.html import escape
 
 from ..forms import RecordingForm
 from ..models.user import UserProfile
+from ..utils_modules.label_import import LabelImportResult
 from .file_processing import (
     create_recording_from_wav,
     create_segmentation_from_pickle,
@@ -79,6 +80,7 @@ def batch_upload_recordings_view(request):
                         "success": True,
                         "recordings_created": result["success_count"],
                         "pickle_errors": result["pickle_errors"],
+                        "labels_imported": result["labels"].imported,
                         "redirect_url": reverse("battycoda_app:recording_list"),
                     }
                 )
@@ -109,7 +111,14 @@ def _process_batch_upload(wav_zip, pickle_zip, metadata, user, profile, split_lo
     Returns:
         Recording and segmentation counts, plus the first annotation error if any.
     """
-    result = {"success_count": 0, "error_count": 0, "segmented_count": 0, "split_count": 0, "pickle_errors": 0}
+    result = {
+        "success_count": 0,
+        "error_count": 0,
+        "segmented_count": 0,
+        "split_count": 0,
+        "pickle_errors": 0,
+        "labels": LabelImportResult(),
+    }
 
     with tempfile.TemporaryDirectory() as wav_temp_dir, tempfile.TemporaryDirectory() as pickle_temp_dir:
         # Extract WAV files
@@ -164,11 +173,14 @@ def _process_single_wav(wav_path, pickle_files_dict, metadata, user, profile, sp
         # the user to upload the same recording again or leave partial segments.
         try:
             with transaction.atomic():
-                segments_created = create_segmentation_from_pickle(recording, pickle_path, pickle_filename, user)
+                segments_created, labels = create_segmentation_from_pickle(
+                    recording, pickle_path, pickle_filename, user
+                )
         except ValueError as exc:
             result["pickle_errors"] += 1
             result.setdefault("first_pickle_error", str(exc))
         else:
+            result["labels"].add(labels)
             if segments_created > 0:
                 result["segmented_count"] += 1
 
@@ -187,6 +199,8 @@ def _show_result_messages(request, result):
             success_msg += f" ({result['split_count']} files split into 1-minute chunks)"
         if result["segmented_count"] > 0:
             success_msg += f" with {result['segmented_count']} segmented automatically from pickle files"
+        if result["labels"].imported:
+            success_msg += f", {result['labels'].imported} segment labels imported"
         messages.success(request, success_msg)
 
     if result["pickle_errors"]:
@@ -195,6 +209,9 @@ def _show_result_messages(request, result):
             f"WAV files saved. Skipped invalid pickle files ({result['pickle_errors']}). "
             f"{escape(result['first_pickle_error'])}",
         )
+
+    if result["labels"].warning:
+        messages.warning(request, escape(result["labels"].warning))
 
     if result["error_count"] > 0:
         messages.error(request, f"Failed to upload {result['error_count']} recordings. See logs for details.")

@@ -107,7 +107,7 @@ Uploads a new audio recording with optional pickle segmentation data.
 - `description`: Recording description
 - `location`: Recording location
 - `recorded_date`: Date recorded (YYYY-MM-DD format)
-- `pickle_file`: Pickle file containing segmentation data (onsets/offsets)
+- `pickle_file`: Pickle file containing segmentation data (onsets/offsets, optional labels; see [Pickle Labels](#pickle-labels))
 
 **Response:**
 ```json
@@ -125,6 +125,8 @@ Uploads a new audio recording with optional pickle segmentation data.
     "id": 456,
     "name": "API Upload Segmentation",
     "segments_count": 23,
+    "labels_imported": 23,
+    "label_warning": "",
     "created_at": "2025-07-06T14:20:30Z"
   }
 }
@@ -139,7 +141,7 @@ POST /simple-api/recordings/{recording_id}/upload-pickle/?api_key={api_key}
 Uploads pickle segmentation data to an existing recording.
 
 **Required Parameters:**
-- `pickle_file`: Pickle file containing segmentation data (onsets/offsets)
+- `pickle_file`: Pickle file containing segmentation data (onsets/offsets, optional labels; see [Pickle Labels](#pickle-labels))
 
 **Optional Parameters:**
 - `name`: Custom segmentation name (default: "API Pickle Upload")
@@ -156,10 +158,22 @@ Uploads pickle segmentation data to an existing recording.
     "id": 457,
     "name": "API Pickle Upload", 
     "segments_count": 23,
+    "labels_imported": 23,
+    "label_warning": "",
     "created_at": "2025-07-06T14:20:30Z"
   }
 }
 ```
+
+#### Pickle Labels
+
+A pickle dictionary can include a `labels` list next to `onsets` and `offsets`, with exactly one entry per segment (`""` or `None` for unlabeled segments):
+
+```python
+{"onsets": [0.1, 0.5], "offsets": [0.3, 0.7], "labels": ["DC", "CC"]}
+```
+
+Labels are saved as `SegmentLabel` entries (`provenance="imported"`) in the recording's label scheme (`species_id`). `labels_imported` counts them. `label_warning` lists labels that are not in the scheme (saved as text only), or says that the recording has no label scheme (labels not saved). A `labels` list of the wrong length is an error.
 
 ### 4. Classification Workflow
 

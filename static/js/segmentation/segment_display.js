@@ -73,6 +73,7 @@ export class SegmentDisplay {
                 <td>${segment.id}</td>
                 <td>${segment.onset.toFixed(2)}s - ${segment.offset.toFixed(2)}s</td>
                 <td>${durationMs}ms</td>
+                <td>${escapeHtml(segment.label || '')}</td>
                 <td>
                     <div class="segment-actions" data-segment-id="${segment.id}"
                          data-onset="${segment.onset}" data-offset="${segment.offset}"

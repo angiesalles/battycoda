@@ -8,9 +8,10 @@ from pathlib import Path
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 
-from ..audio.utils import get_audio_duration, process_pickle_file, split_audio_file
+from ..audio.utils import get_audio_duration, read_pickle_segments, split_audio_file
 from ..models import Recording, Segment, Segmentation
 from ..utils_modules.cleanup import safe_remove_file
+from ..utils_modules.label_import import save_imported_labels
 
 
 def process_wav_with_splitting(wav_path, metadata, user, profile):
@@ -116,7 +117,7 @@ def create_recording_from_wav(wav_path, metadata, user, profile):
 
 def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, user):
     """
-    Create a segmentation and segments from a pickle file.
+    Create a segmentation and segments, including any labels, from a pickle file.
 
     Args:
         recording: The Recording object to attach segments to
@@ -125,7 +126,7 @@ def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, use
         user: The Django user creating the segmentation
 
     Returns:
-        Number of segments created
+        Tuple of (number of segments created, LabelImportResult)
     """
     with open(pickle_path, "rb") as pickle_file_obj:
         pickle_file = SimpleUploadedFile(
@@ -135,7 +136,7 @@ def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, use
         )
 
         duration = get_audio_duration(recording.wav_file.path)
-        onsets, offsets = process_pickle_file(pickle_file, max_duration=duration)
+        onsets, offsets, labels = read_pickle_segments(pickle_file, max_duration=duration)
 
         segmentation = Segmentation.objects.create(
             recording=recording,
@@ -147,7 +148,7 @@ def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, use
             created_by=user,
         )
 
-        segments_created = 0
+        segments = []
         for i in range(len(onsets)):
             segment = Segment(
                 recording=recording,
@@ -158,9 +159,9 @@ def create_segmentation_from_pickle(recording, pickle_path, pickle_filename, use
                 created_by=user,
             )
             segment.save(manual_edit=False)
-            segments_created += 1
+            segments.append(segment)
 
-        segmentation.segments_created = segments_created
+        segmentation.segments_created = len(segments)
         segmentation.save()
 
-        return segments_created
+        return len(segments), save_imported_labels(segments, labels, recording.species, user)

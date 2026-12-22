@@ -41,6 +41,8 @@ Recordings can be uploaded with or without pre-existing segmentation. Before upl
 
 To import existing segments, prepare a CSV or Excel file with segment start and end times, then convert it to a pickle file using the `ImprovedBatPickle.py` script (available in the repository). Use `picklecheck.py` to verify the pickle file format before upload.
 
+If your segments are already labeled, include the labels in the pickle file, one per segment: `{"onsets": [...], "offsets": [...], "labels": [...]}`. Create a label scheme (species) with the same label names first and select it when uploading. The labels appear in the segment list and in the segment CSV export.
+
 Upload options:
 - **Single file:** Use the "New Recording" button, then upload the pickle file from the recording page
 - **Small batches (~50 files):** Use the batch processing feature with ZIP archives

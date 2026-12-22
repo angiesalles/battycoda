@@ -34,6 +34,9 @@
                         <p>Each onset/offset pair (e.g., 0.1→0.3, 0.5→0.7) defines one segment in the recording.</p>
                         <p>Measure times in seconds from the start of this clip. Each segment must fit within the clip.
                             The number of onsets must match the number of offsets.</p>
+                        <p><strong>Labels (optional):</strong> add a <code>"labels"</code> list to the dictionary format, with one label per segment, e.g.
+                            <code>{"onsets": [0.1, 0.5], "offsets": [0.3, 0.7], "labels": ["DC", "CC"]}</code>.
+                            Use the label names of the recording's label scheme, and <code>""</code> for unlabeled segments.</p>
                     </div>
                     
                     <form method="post" enctype="multipart/form-data" id="pickle-upload-form">
