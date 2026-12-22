@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from ..forms import UserProfileForm
 from ..models.user import UserProfile
+from ..utils_modules.uploaded_images import INVALID_IMAGE_MESSAGE, is_allowed_image
 
 
 @login_required
@@ -117,21 +118,8 @@ def update_profile_ajax(request):
 
             image_file = request.FILES["profile_image"]
 
-            # Validate image using Pillow
-            from PIL import Image, UnidentifiedImageError
-
-            try:
-                img = Image.open(image_file)
-                img.verify()  # Verify it's a valid image
-                image_format = img.format
-                image_file.seek(0)  # Reset file position for saving
-            except (UnidentifiedImageError, Exception):
-                image_format = None
-
-            if image_format not in ("JPEG", "PNG", "GIF"):
-                return JsonResponse(
-                    {"success": False, "error": "Invalid image format. Please upload a JPEG, PNG, or GIF."}
-                )
+            if not is_allowed_image(image_file):
+                return JsonResponse({"success": False, "error": INVALID_IMAGE_MESSAGE})
 
             if profile.profile_image:
                 profile.profile_image.delete(save=False)
@@ -165,9 +153,7 @@ def update_profile_ajax(request):
                 return JsonResponse({"success": False, "error": "Invalid colormap"})
             profile.spectrogram_colormap = colormap
             profile.save(update_fields=["spectrogram_colormap"])
-            return JsonResponse(
-                {"success": True, "message": f"Colormap updated to {colormap}", "colormap": colormap}
-            )
+            return JsonResponse({"success": True, "message": f"Colormap updated to {colormap}", "colormap": colormap})
 
         elif action == "update_management_features":
             enabled = request.POST.get("enabled") == "true"

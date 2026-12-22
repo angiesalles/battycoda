@@ -4,6 +4,7 @@ from django.contrib.auth.models import User
 from django.db import models
 
 from .models import Call, Group, Project, Recording, Segment, Species, Task, TaskBatch, UserProfile
+from .utils_modules.uploaded_images import UploadedImageField
 
 
 class UserRegisterForm(UserCreationForm):
@@ -57,6 +58,7 @@ class UserProfileForm(forms.ModelForm):
     class Meta:
         model = UserProfile
         fields = ["theme", "spectrogram_colormap", "profile_image", "management_features_enabled"]
+        field_classes = {"profile_image": UploadedImageField}
 
     def __init__(self, *args, **kwargs):
         # Remove user from kwargs before passing to parent (not needed in this form)
@@ -74,10 +76,10 @@ class UserProfileForm(forms.ModelForm):
         # Add styling to the profile image field
         if "profile_image" in self.fields:
             self.fields["profile_image"].widget.attrs.update(
-                {"class": "form-control", "accept": "image/*"}  # Only accept image files
+                {"class": "form-control", "accept": "image/jpeg,image/png,image/gif"}
             )
             self.fields["profile_image"].required = False
-            self.fields["profile_image"].help_text = "Upload a profile image (JPG, PNG, etc.)"
+            self.fields["profile_image"].help_text = "Upload a profile image (JPEG, PNG or GIF)"
 
         # Add styling and help text to the management features field
         if "management_features_enabled" in self.fields:
@@ -201,6 +203,7 @@ class SpeciesForm(forms.ModelForm):
             "overview_padding_start_ms",
             "overview_padding_end_ms",
         ]
+        field_classes = {"image": UploadedImageField}
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "dimension": forms.Select(attrs={"class": "form-select"}),
@@ -214,7 +217,7 @@ class SpeciesForm(forms.ModelForm):
                 }
             ),
             "description": forms.Textarea(attrs={"rows": 3, "class": "form-control"}),
-            "image": forms.FileInput(attrs={"class": "form-control"}),
+            "image": forms.FileInput(attrs={"class": "form-control", "accept": "image/jpeg,image/png,image/gif"}),
             "detail_padding_start_ms": forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
             "detail_padding_end_ms": forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
             "overview_padding_start_ms": forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
