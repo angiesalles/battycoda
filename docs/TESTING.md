@@ -23,6 +23,19 @@ python manage.py test battycoda_app.tests.test_models      # Model tests
 python manage.py test battycoda_app.tests.test_views_auth  # Auth view tests
 ```
 
+### Running the Full Suite in Parallel
+Don't use Django's `--parallel` option: the shared mocks in the test base class clash between workers ("Patch is already started"). Run separate processes instead, each with its own temporary database:
+```bash
+logs=$(mktemp -d)
+for i in 0 1 2 3; do
+  DB_TEST_NAME=battycoda_part$i python manage.py test --no-keepdb --noinput \
+    $(ls battycoda_app/tests/test_*.py | awk "NR % 4 == $i" | sed 's/\.py$//; s/\//./g') > "$logs/$i.log" 2>&1 &
+done
+wait
+grep -E "^(ERROR|FAIL):|^Ran|^OK|^FAILED" "$logs"/*.log
+```
+This takes about 30 seconds. All four parts must report `OK`. `--no-keepdb` deletes the temporary databases afterwards.
+
 ### Test File Location
 Tests are in `battycoda_app/tests/`:
 ```
